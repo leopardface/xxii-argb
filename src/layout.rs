@@ -2,6 +2,8 @@ use super::*;
 #[derive(Clone, Debug)]
 pub struct Map {
     pub name: String,
+    pub children: Vec<Map>,
+    pub part: Option<Part>,
     pub key: String,
     pub choice: usize,
     pub flash: Option<f32>,
@@ -38,7 +40,7 @@ impl Map {
                             _ => (0., 4. - a),
                         }
                     }
-                    2001 => (0.5, f),
+                    2001 => (0.5, i as f32 / n.saturating_sub(1).max(1) as f32),
                     2002 => {
                         let cols = (n as f32).sqrt().ceil() as usize;
                         (
@@ -46,7 +48,7 @@ impl Map {
                             (i / cols) as f32 / (n.div_ceil(cols) - 1).max(1) as f32,
                         )
                     }
-                    8 | 256 | 2003 | 2004 => {
+                    8 | 256 | 2003 | 2004 | 2005 => {
                         let a = f * std::f32::consts::TAU;
                         (0.5 + 0.5 * a.sin(), 0.5 - 0.5 * a.cos())
                     }
@@ -56,6 +58,8 @@ impl Map {
             .collect();
         Self {
             key: String::new(),
+            children: vec![],
+            part: None,
             name,
             kind,
             pts,
@@ -114,20 +118,27 @@ impl Map {
             .collect()
     }
     pub fn size(&self) -> (i32, i32) {
-        match self.kind {
+        let (w, h) = match self.kind {
             1 => (302, 128),
             2 => (68, 100),
             4 => (234, 151),
             8 | 256 => (88, 88),
-            2003 | 2004 => (116, 116),
+            2003 | 2004 | 2005 => (116, 116),
             2002 => (144, 144),
             2001 => (30, 134),
             16 => (88, 77),
             _ => (if self.pts.len() > 24 { 560 } else { 202 }, 22),
+        };
+        if self.part.is_some_and(|p| p.turn % 2 == 1) {
+            (h.min(386), w.min(386))
+        } else {
+            (w, h)
         }
     }
     pub fn pos(&self, v: usize, j: usize, places: &Places) -> (i32, i32) {
-        let (w, h) = self.size();
+        if let Some(p) = self.part {
+            return self.bound(p.xy);
+        }
         let (x, y) = places
             .get(&(v, j))
             .copied()
@@ -146,6 +157,10 @@ impl Map {
                     55 + (j as i32 * 72 + v as i32 * 97) % 421,
                 ),
             });
+        self.bound((x, y))
+    }
+    pub fn bound(&self, (x, y): (i32, i32)) -> (i32, i32) {
+        let (w, h) = self.size();
         (x.clamp(12, 742 - w), y.clamp(79, 478 - h))
     }
     pub fn sample(&self, s: Scene, t: f32, i: usize, origin: (i32, i32)) -> [u8; 3] {

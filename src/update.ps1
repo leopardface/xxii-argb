@@ -3,7 +3,7 @@ $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = 'leopardface/xxii-argb'
-$current = [version]'0.3.0'
+$current = [version]'0.4.0'
 function NotifyUser($text) {
     [void][Windows.Forms.MessageBox]::Show($text, 'XXII ARGB Studio | GitHub')
 }

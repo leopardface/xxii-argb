@@ -62,14 +62,21 @@ impl Razer {
         }
         Ok(Self(end, effects))
     }
-    unsafe fn paint(&self, s: Scene, t: f32, maps: &[Map], places: &Places) -> Res<String> {
+    unsafe fn paint(
+        &self,
+        s: Scene,
+        t: f32,
+        maps: &[Map],
+        places: &Places,
+        mask: Option<Mask>,
+    ) -> Res<String> {
         let mut ok = 0;
         for (j, &(f, k, w, r)) in self.1.iter().enumerate() {
             let m = &maps[j];
             let pos = m.pos(0, j, places);
             let mut buf = [0u32; 132];
             for i in 0..w * r {
-                buf[i] = pack(m.sample(s, t, i, pos))
+                buf[i] = pack(m.output(s, t, i, pos, mask, 0, j))
             }
             if f(k, buf.as_ptr(), 0) == 0 {
                 ok += 1
@@ -214,14 +221,21 @@ impl Cue {
         }
         Ok(me)
     }
-    unsafe fn paint(&mut self, s: Scene, t: f32, maps: &[Map], places: &Places) -> Res<String> {
+    unsafe fn paint(
+        &mut self,
+        s: Scene,
+        t: f32,
+        maps: &[Map],
+        places: &Places,
+        mask: Option<Mask>,
+    ) -> Res<String> {
         let mut count = 0;
         for (j, (id, leds)) in self.2.iter_mut().enumerate() {
             let m = &maps[j];
             let pos = m.pos(2, j, places);
             let n = leds.len();
             for (i, l) in leds.iter_mut().enumerate() {
-                l.rgb = m.sample(s, t, i, pos)
+                l.rgb = m.output(s, t, i, pos, mask, 2, j)
             }
             let e = (self.1)(id.as_ptr(), n as i32, leds.as_ptr());
             if e != 0 {
@@ -367,14 +381,21 @@ impl Aura {
         }
         Ok(Self(all, root))
     }
-    unsafe fn paint(&self, s: Scene, t: f32, maps: &[Map], places: &Places) -> Res<String> {
+    unsafe fn paint(
+        &self,
+        s: Scene,
+        t: f32,
+        maps: &[Map],
+        places: &Places,
+        mask: Option<Mask>,
+    ) -> Res<String> {
         let mut count = 0;
         for (j, (d, apply, ls)) in self.0.iter().enumerate() {
             let m = &maps[j];
             let pos = m.pos(1, j, places);
             count += ls.len();
             for (i, (l, ids)) in ls.iter().enumerate() {
-                for (&id, c) in ids.iter().zip(m.sample(s, t, i, pos)) {
+                for (&id, c) in ids.iter().zip(m.output(s, t, i, pos, mask, 1, j)) {
                     l.call(id, 4, Some(c as usize))?;
                 }
             }
@@ -391,6 +412,8 @@ use std::{
 #[derive(Default)]
 pub struct Hub {
     pub maps: [Layout; 3],
+    pub splits: Saved,
+    pub edit: Option<Edit>,
     pub types: std::collections::BTreeMap<String, usize>,
     pub places: Places,
     pub scene: Scene,
@@ -466,6 +489,9 @@ pub fn worker(index: usize, hub: Shared, clock: Instant) -> thread::JoinHandle<(
                                 if let Some(&k) = state.types.get(&m.key) {
                                     m.set_type(k)
                                 }
+                                if let Some(parts) = state.splits.get(&m.key) {
+                                    m.apply(parts)
+                                }
                             }
                             state.maps[index] = maps;
                             live = Some(d)
@@ -479,11 +505,17 @@ pub fn worker(index: usize, hub: Shared, clock: Instant) -> thread::JoinHandle<(
             let start = Instant::now();
             if let Some(d) = &mut live {
                 let t = clock.elapsed().as_secs_f32();
-                let maps = hub.lock().unwrap().maps[index].clone();
+                let (maps, mask) = {
+                    let h = hub.lock().unwrap();
+                    (
+                        h.maps[index].clone(),
+                        h.edit.as_ref().filter(|e| !e.demo).map(Edit::mask),
+                    )
+                };
                 let result = match d {
-                    Driver::R(r) => r.paint(s, t, &maps, &places),
-                    Driver::A(a) => a.paint(s, t, &maps, &places),
-                    Driver::C(c) => c.paint(s, t, &maps, &places),
+                    Driver::R(r) => r.paint(s, t, &maps, &places, mask),
+                    Driver::A(a) => a.paint(s, t, &maps, &places, mask),
+                    Driver::C(c) => c.paint(s, t, &maps, &places, mask),
                 };
                 let outcome = match result {
                     Ok(v) => (true, v),
@@ -551,7 +583,7 @@ mod tests {
         };
         unsafe {
             assert!(Razer(end, vec![(razer, 2, 22, 6)])
-                .paint(s, 0., &chroma(), &Places::new())
+                .paint(s, 0., &chroma(), &Places::new(), None)
                 .is_ok());
             assert!(Cue(
                 end,
@@ -565,7 +597,7 @@ mod tests {
                     }]
                 )]
             )
-            .paint(s, 0., &chroma(), &Places::new())
+            .paint(s, 0., &chroma(), &Places::new(), None)
             .is_ok());
         }
     }

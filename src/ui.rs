@@ -1,3 +1,5 @@
+#[path = "editor.rs"]
+mod editor;
 use super::{drivers::*, *};
 use std::{cell::RefCell, fs, path::PathBuf, time::Instant};
 type H = usize;
@@ -177,6 +179,9 @@ impl App {
             s += &p.encode();
             s.push('\n')
         }
+        for (key, parts) in &h.splits {
+            s += &encode(key, parts)
+        }
         for (key, k) in &h.types {
             s += &format!("type {key} {k}\n")
         }
@@ -188,6 +193,37 @@ impl App {
     fn click(&mut self, x: i32, y: i32, drag: bool) {
         let hit = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
         let mut h = self.hub.lock().unwrap();
+        if let Some(mut edit) = h.edit.take() {
+            let action = edit.click_panel(x, y, drag);
+            if action == 0 {
+                h.edit = Some(edit)
+            } else if action != 2 {
+                let maps = if edit.demo {
+                    &mut self.demo
+                } else {
+                    &mut h.maps
+                };
+                if let Some(m) = std::sync::Arc::make_mut(&mut maps[edit.v])
+                    .get_mut(edit.j)
+                    .filter(|m| m.key == edit.key)
+                {
+                    if action == 3 {
+                        m.apply(&[]);
+                        self.selected = Some((edit.v, edit.j));
+                        if !edit.demo {
+                            h.splits.remove(&edit.key);
+                        }
+                    } else {
+                        m.apply(&edit.parts);
+                        self.selected = Some((edit.v, split_id(edit.j, edit.at)));
+                        if !edit.demo {
+                            h.splits.insert(edit.key, edit.parts);
+                        }
+                    }
+                }
+            }
+            return;
+        }
         let mut s = h.scene;
         if !drag {
             self.drag = None;
@@ -214,7 +250,10 @@ impl App {
                 s.power = !s.power;
                 for list in h.maps.iter_mut().chain(self.demo.iter_mut()) {
                     for m in std::sync::Arc::make_mut(list) {
-                        m.flash = None
+                        m.flash = None;
+                        for d in &mut m.children {
+                            d.flash = None
+                        }
                     }
                 }
             }
@@ -243,11 +282,7 @@ impl App {
                 let demo = h.maps.iter().all(|l| l.is_empty());
                 let layouts = if demo { &mut self.demo } else { &mut h.maps };
                 if hit(24, 71, 56, 43) {
-                    let keys: Vec<_> = layouts
-                        .iter()
-                        .enumerate()
-                        .flat_map(|(v, ms)| (0..ms.len()).map(move |j| (v, j)))
-                        .collect();
+                    let keys = keys(layouts);
                     let at = keys.iter().position(|k| Some(*k) == self.selected);
                     if !keys.is_empty() {
                         self.selected = Some(
@@ -260,32 +295,49 @@ impl App {
                     }
                 }
                 if let Some((v, j)) = self.selected {
-                    if j < layouts[v].len() {
-                        if hit(648, 77, 112, 34) {
-                            let t = self.clock.elapsed().as_secs_f32();
-                            let stop = layouts[v][j].flashing(t);
+                    if let Some(m) = lookup(layouts, v, j) {
+                        if hit(258, 77, 162, 34) {
+                            let edit = Edit::new(v, j, &layouts[v][parent(j)], demo);
                             for list in layouts.iter_mut() {
-                                for m in std::sync::Arc::make_mut(list) {
-                                    m.flash = None
-                                }
-                            }
-                            if !stop {
-                                std::sync::Arc::make_mut(&mut layouts[v])[j].flash = Some(t)
-                            }
-                        }
-                        for k in 0..TYPES.len() {
-                            if hit(253 + 55 * k as i32, 77, 51, 34) {
-                                let map = &mut std::sync::Arc::make_mut(&mut layouts[v])[j];
-                                map.set_type(k);
-                                let key = map.key.clone();
-                                if !demo {
-                                    if k == 0 {
-                                        h.types.remove(&key);
-                                    } else {
-                                        h.types.insert(key, k);
+                                for d in std::sync::Arc::make_mut(list) {
+                                    d.flash = None;
+                                    for item in &mut d.children {
+                                        item.flash = None
                                     }
                                 }
-                                break;
+                            }
+                            h.edit = Some(edit);
+                            return;
+                        }
+                        if hit(648, 77, 112, 34) {
+                            let t = self.clock.elapsed().as_secs_f32();
+                            let stop = m.flashing(t);
+                            for list in layouts.iter_mut() {
+                                for d in std::sync::Arc::make_mut(list) {
+                                    d.flash = None;
+                                    for item in &mut d.children {
+                                        item.flash = None
+                                    }
+                                }
+                            }
+                            let root = &mut std::sync::Arc::make_mut(&mut layouts[v])[parent(j)];
+                            let selected = if let Some(i) = child(j) {
+                                &mut root.children[i]
+                            } else {
+                                root
+                            };
+                            if !stop {
+                                selected.flash = Some(t)
+                            }
+                        } else if hit(430, 77, 146, 34) && child(j).is_some() {
+                            let root = &mut std::sync::Arc::make_mut(&mut layouts[v])[parent(j)];
+                            let mut parts = root.parts();
+                            let p = &mut parts[child(j).unwrap()];
+                            p.turn = (p.turn + 1) % 4;
+                            root.apply(&parts);
+                            let key = root.key.clone();
+                            if !demo {
+                                h.splits.insert(key, parts);
                             }
                         }
                     }
@@ -294,7 +346,7 @@ impl App {
             if hit(19, 122, 754, 434) {
                 let maps = self.visible(&h.maps);
                 for (v, j) in order(&maps, self.selected).into_iter().rev() {
-                    let m = &maps[v][j];
+                    let m = lookup(&maps, v, j).unwrap();
                     let (px, py) = m.pos(v, j, &h.places);
                     let (w, hh) = m.size();
                     if hit(18 + px, 66 + py - 21, w, hh + 21) {
@@ -306,8 +358,23 @@ impl App {
             }
         }
         if let Some((v, j, dx, dy)) = self.moving {
-            h.places
-                .insert((v, j), ((x - dx).clamp(0, 754), (y - dy).clamp(0, 550)));
+            let pos = ((x - dx).clamp(0, 754), (y - dy).clamp(0, 550));
+            if let Some(i) = child(j) {
+                let demo = h.maps.iter().all(|l| l.is_empty());
+                let maps = if demo { &mut self.demo } else { &mut h.maps };
+                if let Some(m) = std::sync::Arc::make_mut(&mut maps[v]).get_mut(parent(j)) {
+                    if let Some(d) = m.children.get_mut(i) {
+                        d.part.as_mut().unwrap().xy = pos;
+                    }
+                    let key = m.key.clone();
+                    let parts = m.parts();
+                    if !demo {
+                        h.splits.insert(key, parts);
+                    }
+                }
+            } else {
+                h.places.insert((v, j), pos);
+            }
         }
         if let Some(i) = self.drag {
             let k = (x - 874).clamp(0, 156);
@@ -332,6 +399,13 @@ impl App {
         }
     }
     unsafe fn draw(&self, c: Canvas) {
+        if let Some(edit) = {
+            let h = self.hub.lock().unwrap();
+            h.edit.clone()
+        } {
+            edit.panel(c);
+            return;
+        }
         let (s, en, status, maps, places) = {
             let h = self.hub.lock().unwrap();
             (
@@ -394,7 +468,7 @@ impl App {
             )
         }
         for (v, j) in order(&maps, self.selected) {
-            let map = &maps[v][j];
+            let map = lookup(&maps, v, j).unwrap();
             let origin = map.pos(v, j, &places);
             let (x, y) = (18 + origin.0, 66 + origin.1);
             let (w, h) = map.size();
@@ -411,7 +485,9 @@ impl App {
                     map.pts.len()
                 )
             };
-            let title = if w < 150 {
+            let title = if w == 30 {
+                format!("#{}", child(j).unwrap_or(0) + 1)
+            } else if w < 150 {
                 format!(
                     "{}  ·  {}",
                     map.name.chars().take(10).collect::<String>(),
@@ -424,12 +500,16 @@ impl App {
                 c.text(x, y - 20, 13, if selected { ACC } else { 0xd0d5da }, &title)
             }
             let round = match map.kind {
-                2 | 8 | 256 | 2004 => 120,
+                2 | 8 | 256 | 2004 | 2005 => 120,
                 4 => 24,
                 _ => 12,
             };
             c.rect(x - 1, y - 1, w + 2, h + 2, accent, round);
             c.rect(x, y, w, h, 0x0b0d10, round);
+            if map.kind == 2005 {
+                c.rect(x + 20, y + 20, 76, 76, 0x20272b, 76);
+                c.text(x + 37, y + 48, 15, WHITE, "PUMP")
+            }
             if map.kind == 2003 {
                 c.rect(x + 3, y + 3, w - 6, h - 6, 0x191d23, 110);
                 for (dx, dy) in [(4, 4), (104, 4), (4, 104), (104, 104)] {
@@ -526,7 +606,7 @@ impl App {
         c.button(53, 77, 25, 34, "›", false);
         if let Some((v, m)) = self
             .selected
-            .and_then(|(v, j)| maps[v].get(j).map(|m| (v, m)))
+            .and_then(|(v, j)| lookup(&maps, v, j).map(|m| (v, m)))
         {
             let group = if demo {
                 "Demo"
@@ -552,8 +632,18 @@ impl App {
                     if demo || v == 0 { "pts" } else { "LEDs" }
                 ),
             );
-            for (k, name) in TYPES.iter().enumerate() {
-                c.button(253 + 55 * k as i32, 77, 51, 34, name, m.choice == k)
+            c.button(258, 77, 162, 34, "Edit / split LEDs", false);
+            if let Some(p) = m.part {
+                c.button(
+                    430,
+                    77,
+                    146,
+                    34,
+                    &format!("Rotate    {}°", p.turn * 90),
+                    false,
+                )
+            } else {
+                c.text(447, 86, 13, DIM, "Original layout")
             }
             let active = m.flashing(t);
             c.button(
@@ -675,7 +765,7 @@ impl App {
             14,
             if self.saved { DIM } else { 0xff7777 },
             if self.saved {
-                "v0.3.0   ·   Auto save"
+                "v0.4.0   ·   Auto save"
             } else {
                 "Save failed"
             },
@@ -695,13 +785,13 @@ impl App {
     }
 }
 fn order(maps: &[Layout; 3], selected: Option<(usize, usize)>) -> Vec<(usize, usize)> {
-    let mut a = vec![];
-    for v in [1, 2, 0] {
-        for j in (0..maps[v].len()).rev() {
-            a.push((v, j))
-        }
-    }
-    a.sort_by_key(|&(v, j)| (maps[v][j].kind == 2, Some((v, j)) == selected));
+    let mut a = keys(maps);
+    a.sort_by_key(|&(v, j)| {
+        (
+            lookup(maps, v, j).unwrap().kind == 2,
+            Some((v, j)) == selected,
+        )
+    });
     a
 }
 impl Canvas {
@@ -920,6 +1010,10 @@ pub unsafe fn run() {
                 }
             }
             for l in lines {
+                if let Some((key, parts)) = decode(l) {
+                    h.splits.insert(key, parts);
+                    continue;
+                }
                 if let Some(t) = l.strip_prefix("type ") {
                     if let Some((key, k)) = t.split_once(' ') {
                         if let Ok(k) = k.parse::<usize>() {
@@ -1068,14 +1162,17 @@ fn selection_test() {
     a.hub.lock().unwrap().maps[1] = vec![m.clone(), Map::new("other".into(), 0, 6)].into();
     a.click(65, 90, false);
     a.click(332, 94, false);
+    a.click(506, 170, false);
+    a.click(935, 220, false);
+    a.click(990, 600, false);
     a.click(704, 94, false);
     {
         let h = a.hub.lock().unwrap();
-        let fan = &h.maps[1][0];
-        assert_eq!(fan.choice, 1);
+        let fan = &h.maps[1][0].children[0];
+        assert_eq!(fan.part.unwrap().kind, 0);
         assert_ne!(fan.pts, m.pts);
         assert_eq!(fan.pts.len(), 12);
-        assert_eq!(h.types[&m.key], 1);
+        assert_eq!(h.splits[&m.key][0].kind, 0);
         let t = fan.flash.unwrap();
         let s = Scene {
             power: false,
@@ -1090,8 +1187,48 @@ fn selection_test() {
     }
     a.click(704, 94, false);
     a.click(267, 94, false);
+    a.click(70, 590, false);
     let h = a.hub.lock().unwrap();
     assert!(h.maps[1][0].flash.is_none());
     assert_eq!(h.maps[1][0].pts, m.pts);
     assert!(h.types.is_empty());
+}
+#[test]
+fn split_apply_cancel_and_restore() {
+    let mut a = App {
+        hub: Shared::default(),
+        clock: Instant::now(),
+        file: PathBuf::new(),
+        profiles: [Scene::default(); 3],
+        slot: 0,
+        drag: None,
+        saved: true,
+        selected: Some((1, 0)),
+        moving: None,
+        demo: demo(),
+    };
+    let mut m = Map::new("header".into(), 0, 32);
+    m.assign_id(1, 0);
+    a.hub.lock().unwrap().maps[1] = vec![m].into();
+    for (x, y) in [(322, 93), (260, 139), (880, 593)] {
+        a.click(x, y, false)
+    }
+    {
+        let h = a.hub.lock().unwrap();
+        assert!(h.edit.is_none());
+        assert!(h.maps[1][0].children.is_empty())
+    }
+    for (x, y) in [(322, 93), (260, 139), (990, 593), (490, 95)] {
+        a.click(x, y, false)
+    }
+    {
+        let h = a.hub.lock().unwrap();
+        assert_eq!(h.maps[1][0].children.len(), 4);
+        assert_eq!(h.maps[1][0].children[0].part.unwrap().turn, 1)
+    }
+    a.click(305, 92, false);
+    a.click(66, 595, false);
+    let h = a.hub.lock().unwrap();
+    assert!(h.splits.is_empty());
+    assert!(h.maps[1][0].children.is_empty())
 }

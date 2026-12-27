@@ -2,7 +2,9 @@
 #[cfg(any(windows, test))]
 mod drivers;
 mod layout;
+mod parts;
 use layout::*;
+use parts::*;
 #[cfg(any(windows, test))]
 mod ui;
 #[cfg(windows)]

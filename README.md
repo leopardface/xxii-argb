@@ -6,11 +6,11 @@ A Windows x64 lighting controller written in Rust for Razer Chroma, ASUS Aura an
 
 Extract the ZIP and keep the iCUE DLL beside XXII-ARGB.exe. Start the vendor lighting services, launch Studio and select **Scan devices**.
 
-## What's new in v0.3.0
+## What's new in v0.4.0
 
-- Resize or maximise the studio window.
-- Select an output and use **Flash test** for three white pulses.
-- Choose Auto, Fan, Strip, Ring, Panel, RAM or Mat to place LEDs along the pattern.
+Select an output and choose **Edit / split LEDs**. Start with **4 RAM sticks** or **3 fans + CPU pump**, then adjust each count in cable order. The editor lights only the selected range on connected outputs. Choose **Apply** to restore effects, then drag and rotate each section independently.
+
+Unused LEDs stay off. Mirrored splitters cannot be controlled individually.
 
 Razer uses virtual device groups. Shared headers may light up together. Support depends on the device SDK. Physical hardware testing is still needed.
 

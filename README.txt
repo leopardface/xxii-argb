@@ -1,27 +1,34 @@
-XXII ARGB Studio 0.3.0  |  Windows 10/11 x64  |  Hardware testing needed
+XXII ARGB Studio 0.4.0  |  Windows 10/11 x64  |  Hardware testing needed
 
 Extract the ZIP into its own folder. Keep the iCUE DLL next to XXII-ARGB.exe.
 Launch XXII-ARGB.exe as a normal user. No Rust installation needed to run it.
 The first launch tries all three outputs with Rainbow at 65% brightness.
 
-NEW IN 0.3.0
+SPLIT AN OUTPUT
 
-Drag the window borders or double-click the title bar to maximise.
-The canvas scales proportionally, leaving margins on wide or tall windows.
+Select the parent device on the grid or with the arrows. Click Edit / split LEDs.
+A new split starts on LED 1. All other LEDs in enabled, connected outputs are
+sent black while editing. Demo only changes the preview.
 
-Click a device or use the left and right arrows above the grid.
-Flash test sends three half-second white pulses over three seconds, even
-if the scene is off. Click Stop test to end early. Other outputs continue
-showing the scene. Preview flash only changes the demo layout.
-Razer targets a Chroma group. All devices in that group may flash together.
-An Aura header or iCUE controller may expose several fans as one device.
+Use 4 RAM sticks or 3 fans + CPU pump for four starting ranges. The presets
+divide the reported LED count as evenly as possible. Work from the first
+device along the cable. Select each row and adjust the count until the lit
+LEDs exactly match that device. Increasing the count can reduce later
+ranges. Use remaining adds the unused tail to the selected count.
+For another order choose each device type manually. Add device inserts
+a new range after the selected one. When no LEDs are free it splits the
+selected range in half if possible. Up to 64 sections per output.
 
-Choose Fan, Strip, Ring, Panel, RAM or Mat. Auto restores the original
-coordinates. This changes the preview and how patterns travel across the
-selected LEDs. It does not change hardware settings or split channels.
-Live type choices save automatically. iCUE uses its device ID. Razer uses
-group order and Aura uses its name, LED count and enumeration order.
-Demo type changes are temporary.
+Apply saves the layout and restores effects. Unused LEDs stay off.
+Cancel discards changes. Restore original removes the split.
+Drag the sections independently. Rotate advances by 90 degrees. Click
+Flash test to identify just that section. Select any section to edit
+the same parent again. Demo changes are temporary.
+
+Splitting requires independently addressable LEDs in SDK order. One-zone
+headers, cloned signals and passive parallel splitters cannot be separated
+in software. If RAM is already listed as four outputs, edit each separately
+and use RAM and Use remaining. Keep the vendor LED count configured.
 
 SETUP
 Razer  |  Start Synapse and the Chroma app. Enable Chroma Apps and allow
