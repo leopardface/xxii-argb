@@ -1,0 +1,6 @@
+[package]
+name = "XXII-ARGB"
+version = "0.3.0"
+edition = "2021"
+[profile.release]
+strip = true

@@ -1,0 +1,36 @@
+name: Windows release
+on:
+  push:
+    branches: [main]
+    paths: ['Cargo.toml', '.github/workflows/release.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  package:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          $tag = "v$version"
+          if (!(Select-String -Path src/update.ps1 -SimpleMatch "[version]'$version'")) { throw 'Version mismatch' }
+          cargo test
+          if ($LASTEXITCODE) { throw 'Tests failed' }
+          cargo build --release
+          if ($LASTEXITCODE) { throw 'Build failed' }
+          Invoke-WebRequest https://github.com/CorsairOfficial/cue-sdk/releases/download/v4.0.84/iCUESDK_4.0.84.zip -OutFile sdk.zip
+          if ((Get-FileHash sdk.zip).Hash -ne 'eb4414cf505145f3e507dc839ad587bf7ca684d64be3d9a834f416a136736d5d') { throw 'Unexpected SDK archive' }
+          Expand-Archive sdk.zip vendor
+          $name = "XXII-ARGB-$tag-Win64.zip"
+          Compress-Archive -Path target/release/XXII-ARGB.exe,vendor/iCUESDK/redist/x64/iCUESDK.x64_2019.dll,README.txt -DestinationPath $name
+          gh release create $tag $name --target $env:GITHUB_SHA --title "XXII ARGB Studio $tag" --notes "Windows x64. Extract the ZIP and run XXII-ARGB.exe. See README.txt for setup and changes."
+          if ($LASTEXITCODE) { throw 'Publish failed' }
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq $name
+          if ($release.tag_name -ne $tag -or $asset.digest -ne ("sha256:" + (Get-FileHash $name).Hash)) { throw 'Latest release verification failed' }
+          Write-Host "Verified $($asset.browser_download_url)"
