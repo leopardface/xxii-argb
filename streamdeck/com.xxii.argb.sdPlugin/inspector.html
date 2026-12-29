@@ -1,0 +1,11 @@
+<!DOCTYPE html><meta charset="utf-8"><style>body{font:13px system-ui;color:#ccc}input{background:#444;color:#fff;padding:6px;border:0;width:65px}</style>
+<label>Target number <input type="number" min="1" max="999" id="index"></label>
+<p>Use the position listed in the Studio Stream Deck page, starting at 1. Effect numbers follow the effect menu.</p>
+<script>
+function connectElgatoStreamDeckSocket(port,uuid,event,info,action){
+ let el=document.getElementById('index'),ws=new WebSocket('ws://127.0.0.1:'+port)
+ el.value=JSON.parse(action).payload.settings.index||1
+ ws.onopen=()=>ws.send(JSON.stringify({event,uuid}))
+ el.onchange=()=>ws.send(JSON.stringify({event:'setSettings',context:uuid,payload:{index:Math.max(1,Math.min(999,Math.floor(Number(el.value)||1)))}}))
+}
+</script>

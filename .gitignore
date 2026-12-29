@@ -1,4 +1,5 @@
 /target/
-*.dll
+node_modules/
 *.exe
 *.zip
+*.log

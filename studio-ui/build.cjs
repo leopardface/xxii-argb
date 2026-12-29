@@ -1,0 +1,21 @@
+const fs = require("fs");
+const icon =
+  "data:image/png;base64," +
+  fs.readFileSync(__dirname + "/../assets/xxii-144.png").toString("base64");
+const js = require("esbuild").buildSync({
+  entryPoints: ["main.js"],
+  bundle: true,
+  write: false,
+  minify: true,
+  legalComments: "none",
+  target: "chrome110",
+}).outputFiles[0].text;
+const html =
+  '<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>XXII ARGB Studio</title><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'wasm-unsafe-eval\' \'unsafe-inline\'; img-src blob: data:; connect-src \'none\'"><style>' +
+  fs.readFileSync("style.css", "utf8").replace("xxii-144.png", icon) +
+  "</style><body><script>" +
+  js.replace(/<\/script/gi, "<\\/script") +
+  "</script></body></html>";
+if (html.length > 990000) throw Error("WebView2 inline limit");
+fs.writeFileSync("index.html", html);
+require("./headless.cjs");

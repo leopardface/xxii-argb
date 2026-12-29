@@ -1,0 +1,431 @@
+{
+  "Actions": [
+    {
+      "UUID": "com.xxii.argb.alltoggle",
+      "Name": "Toggle All Lights",
+      "Tooltip": "Toggle All Lights",
+      "Icon": "power-alltoggle",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-alltoggle",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.allon",
+      "Name": "All Lights On",
+      "Tooltip": "All Lights On",
+      "Icon": "power-allon",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-allon",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.alloff",
+      "Name": "All Lights Off",
+      "Tooltip": "All Lights Off",
+      "Icon": "power-alloff",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-alloff",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.toggle",
+      "Name": "Toggle PC Lights",
+      "Tooltip": "Toggle PC Lights",
+      "Icon": "power-toggle",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-toggle",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.on",
+      "Name": "PC Lights On",
+      "Tooltip": "PC Lights On",
+      "Icon": "power-on",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-on",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.off",
+      "Name": "PC Lights Off",
+      "Tooltip": "PC Lights Off",
+      "Icon": "power-off",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-off",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.backlighttoggle",
+      "Name": "Toggle PC Backlight",
+      "Tooltip": "Toggle PC Backlight",
+      "Icon": "power-backlighttoggle",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-backlighttoggle",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.backlighton",
+      "Name": "PC Backlight On",
+      "Tooltip": "PC Backlight On",
+      "Icon": "power-backlighton",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-backlighton",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.backlightoff",
+      "Name": "PC Backlight Off",
+      "Tooltip": "PC Backlight Off",
+      "Icon": "power-backlightoff",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "power-backlightoff",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.profile1",
+      "Name": "Profile 1",
+      "Icon": "profile1",
+      "Tooltip": "Profile 1",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "profile1",
+          "TitleAlignment": "bottom",
+          "FontSize": 12
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.profile2",
+      "Name": "Profile 2",
+      "Icon": "profile2",
+      "Tooltip": "Profile 2",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "profile2",
+          "TitleAlignment": "bottom",
+          "FontSize": 12
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.profile3",
+      "Name": "Profile 3",
+      "Icon": "profile3",
+      "Tooltip": "Profile 3",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "profile3",
+          "TitleAlignment": "bottom",
+          "FontSize": 12
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.cycleprofile",
+      "Name": "Cycle Profile",
+      "Tooltip": "Cycle Profile",
+      "Icon": "cycleprofile",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "cycleprofile",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.gamefps",
+      "Name": "Game FPS",
+      "Tooltip": "Game FPS",
+      "Icon": "gamefps",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "gamefps",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.brup",
+      "Name": "Brightness up",
+      "Tooltip": "Brightness up",
+      "Icon": "brup",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "brup",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.brdown",
+      "Name": "Brightness down",
+      "Tooltip": "Brightness down",
+      "Icon": "brdown",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "brdown",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.speedup",
+      "Name": "Speed up",
+      "Tooltip": "Speed up",
+      "Icon": "speedup",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "speedup",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.speeddown",
+      "Name": "Speed down",
+      "Tooltip": "Speed down",
+      "Icon": "speeddown",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "speeddown",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.next",
+      "Name": "Next effect",
+      "Tooltip": "Next effect",
+      "Icon": "next",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "next",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.previous",
+      "Name": "Previous effect",
+      "Tooltip": "Previous effect",
+      "Icon": "previous",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "previous",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ]
+    },
+    {
+      "UUID": "com.xxii.argb.profile",
+      "Name": "Custom profile",
+      "Tooltip": "Custom profile",
+      "Icon": "profile",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "profile",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "PropertyInspectorPath": "inspector.html"
+    },
+    {
+      "UUID": "com.xxii.argb.effect",
+      "Name": "Select effect",
+      "Tooltip": "Select effect",
+      "Icon": "effect",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "effect",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "PropertyInspectorPath": "inspector.html"
+    },
+    {
+      "UUID": "com.xxii.argb.group",
+      "Name": "Toggle group",
+      "Tooltip": "Toggle group",
+      "Icon": "group",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "group",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "PropertyInspectorPath": "inspector.html"
+    },
+    {
+      "UUID": "com.xxii.argb.layer",
+      "Name": "Toggle layer",
+      "Tooltip": "Toggle layer",
+      "Icon": "layer",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "layer",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "PropertyInspectorPath": "inspector.html"
+    },
+    {
+      "UUID": "com.xxii.argb.device",
+      "Name": "Toggle device",
+      "Tooltip": "Toggle device",
+      "Icon": "device",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "device",
+          "TitleAlignment": "bottom",
+          "FontSize": 11
+        }
+      ],
+      "PropertyInspectorPath": "inspector.html"
+    }
+  ],
+  "Author": "XXII",
+  "Name": "XXII ARGB",
+  "Description": "Control XXII ARGB Studio",
+  "Version": "2.3.1.0",
+  "SDKVersion": 2,
+  "CodePath": "plugin.js",
+  "Icon": "plugin",
+  "Category": "XXII ARGB",
+  "CategoryIcon": "plugin",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "Nodejs": {
+    "Version": "20"
+  },
+  "UUID": "com.xxii.argb"
+}

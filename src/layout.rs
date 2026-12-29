@@ -119,13 +119,14 @@ impl Map {
     }
     pub fn size(&self) -> (i32, i32) {
         let (w, h) = match self.kind {
-            1 => (302, 128),
-            2 => (68, 100),
+            1 => (430, 230),
+            2 => (100, 150),
             4 => (234, 151),
             8 | 256 => (88, 88),
             2003 | 2004 | 2005 => (116, 116),
             2002 => (144, 144),
             2001 => (30, 134),
+            2006 => (310, 45),
             16 => (88, 77),
             _ => (if self.pts.len() > 24 { 560 } else { 202 }, 22),
         };
@@ -138,6 +139,9 @@ impl Map {
     pub fn pos(&self, v: usize, j: usize, places: &Places) -> (i32, i32) {
         if let Some(p) = self.part {
             return self.bound(p.xy);
+        }
+        if self.key.starts_with("usb-") && !places.contains_key(&(v, j)) {
+            return self.bound((50, 99 + 62 * j as i32));
         }
         let (x, y) = places
             .get(&(v, j))
@@ -161,7 +165,7 @@ impl Map {
     }
     pub fn bound(&self, (x, y): (i32, i32)) -> (i32, i32) {
         let (w, h) = self.size();
-        (x.clamp(12, 742 - w), y.clamp(79, 478 - h))
+        (x.clamp(12, 1873 - w), y.clamp(79, 1129 - h))
     }
     pub fn sample(&self, s: Scene, t: f32, i: usize, origin: (i32, i32)) -> [u8; 3] {
         if self.flashing(t) {
@@ -183,8 +187,8 @@ impl Map {
 pub fn chroma() -> Layout {
     std::sync::Arc::new(
         [
-            ("Keyboard", 1, 132),
-            ("Mouse", 2, 63),
+            ("Huntsman V2 - standard SDK", 1, 132),
+            ("Basilisk V3 Pro - SDK grid", 2, 63),
             ("Mouse mat", 4, 15),
             ("Headset", 8, 5),
             ("Keypad", 16, 20),
@@ -214,7 +218,7 @@ mod tests {
             p.insert((1, 1), (1500, 1500));
             let (x, y) = map.pos(1, 1, &p);
             let (w, h) = map.size();
-            assert!(x + w <= 754 && y + h <= 490)
+            assert!(x + w <= 1885 && y + h <= 1141)
         }
     }
     #[test]

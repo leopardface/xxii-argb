@@ -1,95 +1,358 @@
-XXII ARGB Studio 0.4.0  |  Windows 10/11 x64  |  Hardware testing needed
+XXII ARGB Studio   |   0.10.0 beta 1   |   Windows 10/11 x64
 
-Extract the ZIP into its own folder. Keep the iCUE DLL next to XXII-ARGB.exe.
-Launch XXII-ARGB.exe as a normal user. No Rust installation needed to run it.
-The first launch tries all three outputs with Rainbow at 65% brightness.
+SECURITY NOTICE
+Defender flagged an earlier beta executable on a test PC. That alert is unresolved.
+This build is unsigned and has not been verified by
+Microsoft. Keep any flagged items quarantined. Do not bypass warnings or
+add exclusions. Wait for review of the alert before running a build.
 
-SPLIT AN OUTPUT
+START HERE
+Install with Setup or extract the entire portable ZIP to a new folder. Run
+XXII-ARGB.exe. Keep both DLLs beside it. Use a normal Windows account. The
+editor uses the Microsoft Edge WebView2 Runtime. If it is missing, install
+the Evergreen x64 Runtime from https://developer.microsoft.com/microsoft-edge/webview2/
+Close older Studio and Lighting Control instances before starting Studio.
+The beta is unsigned. Running it does not require Rust, Node or admin rights.
 
-Select the parent device on the grid or with the arrows. Click Edit / split LEDs.
-A new split starts on LED 1. All other LEDs in enabled, connected outputs are
-sent black while editing. Demo only changes the preview.
+PC Live output now defaults to on. Only integrations you have enabled in
+Devices will connect. Review Settings > Live output to pause or release
+control. With direct USB, unused port positions can turn black. Turning
+PC lights off sends black and retains your assignments. Restoring an exported
+project pauses PC output until you re-enable it. Genio power is independent.
+Preview.cmd opens an isolated project without driver workers or sensors.
+Classic.cmd starts the older editor with its original settings and driver
+behaviour. It can take control immediately. Close Studio before using it.
 
-Use 4 RAM sticks or 3 fans + CPU pump for four starting ranges. The presets
-divide the reported LED count as evenly as possible. Work from the first
-device along the cable. Select each row and adjust the count until the lit
-LEDs exactly match that device. Increasing the count can reduce later
-ranges. Use remaining adds the unused tail to the selected count.
-For another order choose each device type manually. Add device inserts
-a new range after the selected one. When no LEDs are free it splits the
-selected range in half if possible. Up to 64 sections per output.
+CHANGES FROM BETA 13
 
-Apply saves the layout and restores effects. Unused LEDs stay off.
-Cancel discards changes. Restore original removes the split.
-Drag the sections independently. Rotate advances by 90 degrees. Click
-Flash test to identify just that section. Select any section to edit
-the same parent again. Demo changes are temporary.
+Open Effects > Advanced effects under Layers to select a target, apply
+a selection, or test and assign individual PC lighting ports. The area
+starts closed. It stays open as you switch layers during the session.
 
-Splitting requires independently addressable LEDs in SDK order. One-zone
-headers, cloned signals and passive parallel splitters cannot be separated
-in software. If RAM is already listed as four outputs, edit each separately
-and use RAM and Use remaining. Keep the vendor LED count configured.
+The first eight entries in ARGB showcase are new. Try Solar Flare with
+the pump placed in your 3D layout, or Liquid Neon on a set of fans.
+Studio groups 66 effects into eight categories. Existing Stream Deck
+numbers are unchanged. Use Studio > Stream Deck for the exact number of an effect.
 
-SETUP
-Razer  |  Start Synapse and the Chroma app. Enable Chroma Apps and allow
-XXII-ARGB if prompted. The app loads RzChromaSDK64.dll from System32.
-Chroma reports successful effect calls for keyboard, mouse, mousepad,
-headset, keypad and Chroma Link groups. Accepted calls do not prove that
-a specific peripheral is connected. No individual Razer header mapping.
+BETA 12 FEATURES
 
-ASUS  |  Install Armoury Crate with Aura Sync and the components for your
-board. Select your devices in Aura Sync. Configure addressable headers
-and LED counts there first. The 64-bit aura.sdk.1 COM interface must be
-available. If a strip appears as one light it will show one colour.
+Spin & Rain leaves colour on the LEDs until the following pass reaches
+them. Keep Per lap selected to paint one colour per revolution. Choose
+Gradient or Smooth to paint a shifting blend. Rainbow Reactor Charge
+fills each ring with the spectrum, pulses back and returns to black.
 
-Corsair  |  Run iCUE with software SDK access allowed. Approve the app if
-asked. If the DLL cannot load, extract the whole archive and install the
-Microsoft Visual C++ x64 Redistributable from Microsoft if needed.
-https://aka.ms/vs/17/release/vc_redist.x64.exe
+COLOUR EDITOR
+1. Select a layer in Effects. Pick an effect, then try a palette under
+   Effect colours. Choose One colour for a uniform tint.
+2. Click a dot and use the colour picker or type a hex value such as
+   #00FFAA. Drag the dot along the bar or type a percentage to move it.
+3. Click the bar or + Stop to insert up to 12 colours. Remove deletes
+   the selected dot. Reverse inside the box reverses the colour order.
+4. Choose Gradient for a linear blend, Smooth for eased transitions or
+   Steps for bands. Spin & Rain uses Per lap instead of Steps.
+   Some effects offer a separate highlight colour. Reset restores the
+   original look for that effect. Screen sync uses live screen colours
+   until you edit its palette, then it follows screen brightness.
+5. Colour changes are saved per effect on each layer. Use Save preset
+   to reuse your work. Audio meter has a separate background and bass
+   hit controls. Choose Rainbow burst for editable hit gradients.
 
-Use Scan devices after starting services or plugging in a device.
-A green dot means SDK commands succeeded. Amber means connecting or
-an error. If effects compete, disable overlapping integrations, including
-any ASUS device also being controlled through iCUE.
+FADE TO BLACK
+Fade to black is on by default for pulse, chase and charge effects.
+It removes the previous dim glow during dark phases. Turn it off on
+a layer if you prefer a glow. Spin & Rain deliberately keeps the old
+colour until it is overwritten. Continuous colour effects stay lit.
+Black is transparent by default. To blank lower layers, turn off Transparent black
+on the top layer and use Normal blending at 100% opacity.
+Set Audio meter background brightness to zero for silence to go dark.
+A mapped output with conflicting addresses now receives black until
+its mapping is fixed. The other outputs keep running.
 
-CONTROLS
-Choose one of three scenes. Each saves automatically in
-%LOCALAPPDATA%\XXII-ARGB\scenes.txt. Output switches apply to all scenes.
-Drag each device to its physical position. Patterns use one canvas across
-all enabled brands. Reset grid clears saved positions. Placement is saved
-by vendor and enumeration order. Reposition after changing device order.
-With no active outputs the example layout is marked Demo. The display
-samples very dense devices. Hardware still receives every exposed LED.
+SHOWCASE EFFECTS
 
-iCUE supplies device names, LED IDs and, where available, coordinates.
-Aura devices use their exposed LED count and SDK order along a strip.
-Razer uses six standard virtual groups, even if a group has no device.
-The SDK shapes are schematic. This app cannot measure physical strip length.
-If a header exposes only a single zone, the entire zone changes together.
+Open Effects, select a layer, then choose an effect from ARGB showcase
+at the top of the Effect menu. Advanced effects > All LEDs targets the
+entire setup.
+The numbers below are Stream Deck Select effect targets.
 
-The 24 presets run in Rust. Base colour applies to Solid, Breathe, Comet,
-Ripple, Heartbeat, Eclipse and Twin tails. Picking a colour in a preset with
-its own palette changes to Solid. Direction mirrors the horizontal axis.
-Blackout sends black. Lights on resumes. Switching off a brand releases it.
-Minimise to keep running. Close to disconnect.
+42  Spin & Rain       Spin each fan and pump locally. Change colour each
+                      lap. Drop trails down RAM and keyboard columns.
+43  Twin Collision    Send two comets towards each other on every ring.
+44  Prism Blades      Rotate three bands in alternating directions.
+45  Reactor Charge    Fill each device, then release the stored light.
+46  Aurora Silk       Fold bands of colour around rings and across keys.
+47  Pulse Relay       Pass a pulse from fan to fan, through the pump,
+                      then through the other devices in component order.
+48  Rainbow Reactor Charge   Fill, release and fade through the spectrum.
+49  Solar Flare       Send waves out from the first pump or case centre.
+50  Liquid Neon       Fill each fan with a rippling pool of colour.
+51  Meteor Shower     Drop streaks down fan rings, RAM and keys.
+52  Double Helix      Weave two strands with bright points at crossings.
+53  Pixel Stack       Stack blocks of light, then drain them away.
+54  Laser Grid        Sweep crossing beams over fans and keys.
+55  Fireflies         Let individual lights glow and fade independently.
+56  Kaleidoscope      Fold mirrored colours into petals around each fan.
 
-GITHUB UPDATES
-Check for updates looks for the latest stable public GitHub release in
-leopardface/xxii-argb. The button uses Windows PowerShell and asks before it
-downloads. It checks GitHub's SHA-256 digest, closes Studio, replaces the
-EXE and DLL and restarts. Keep both files together in a writable folder.
-Source and documentation are not replaced by the updater.
+If several fans share a strip, use Layout > Configure device / split LEDs
+and create one Fan per physical ring. Three 22 LED fans on one 66 LED
+output start at 1, 23 and 45. Choose Pump for the cooler and RAM for
+each memory stick. Correct reversed wiring on the component in Layout.
 
-For the project owner, .github/workflows/release.yml builds when Cargo.toml or
-the workflow changes on main, or on manual dispatch. Put the source, .github directory, Cargo.toml and README.txt at the
-repository root. For new releases bump Cargo.toml, src/update.ps1 and the
-version label in src/ui.rs together. The workflow fetches the SDK runtime
-and publishes XXII-ARGB-vX.Y.Z-Win64.zip. No GitHub credentials in the app.
+Most patterns use local LED order. Solar Flare uses the XYZ layout to
+time the wave. Try Stagger the rings, Reverse,
+Trail length and the Palette menu in Spin & Rain. Select My two colours
+to alternate between two choices. All 15 showcase effects are available
+under Audio meter > Background effect.
 
-SOURCE
-Build.cmd uses a Windows x64 Rust toolchain and its linker. Close the app
-before rebuilding. No third-party Rust crates. The executable is unsigned.
-The vendor runtime iCUESDK.x64_2019.dll is Corsair's x64 redist, SDK 4.0.84.
-https://github.com/CorsairOfficial/cue-sdk/releases/tag/v4.0.84
-https://www.asus.com/microsite/aurareadydevportal/
-https://assets.razerzone.com/dev_portal/C%2B%2B/en/index.html
+Profiles > Add new 8 adds the latest eight showcase profiles. Add all 15
+includes the earlier seven. Both skip existing names and keep your active
+profile selected. Click Apply next to a profile to start there.
+Your existing Cycle Profile key includes the new profiles. Plugin 2.3.0
+is unchanged. These additions are for Studio, not Classic.
+
+BETA 10 FEATURES
+
+Studio adds a mouse mat under the mouse in Layout and Effects. Upgrading
+a project appends it once, keeping the previous device numbers. Use
+Devices > Mouse mat to show or restore it, and Enable Chroma if needed.
+This enables Chroma peripherals alongside a six-port Razer hub.
+Keep the peripherals box checked when reconnecting both hub and GPU.
+
+USB recognition covers the Firefly, Firefly V2 and Firefly V2 Pro.
+The Chroma mousepad group exposes 15 logical zones. A mapped group can
+exist without a physical mat. Check the USB status separately and use
+Test to send a two-second white pulse. The preview is schematic. If your
+edge order differs, use Layout to reverse or remap the addresses.
+
+Install the bundled Stream Deck plugin update and drag XXII ARGB >
+Cycle Profile to a key. Each press advances one Studio profile, including
+custom profiles, and wraps to the first. The key shows the active number
+and a shortened name. Power is unchanged. Studio can stay in the tray.
+
+BETA 9 FEATURES
+
+Minimise and X both send the main Studio window to the system tray by
+default. Left-click the neon XXII icon to reopen. Right-click for Open,
+the three power toggles and Exit. Studio must stay running to receive keys.
+Settings > Windows lets you change Minimise to tray and Close to tray
+independently. Start minimised also uses the tray when enabled. If the
+tray icon cannot be created, normal window controls remain available.
+Offline Preview and Classic keep their previous behaviour.
+
+The Lighting Control tab is now called PC Backlight. Your earlier Genio
+settings and local credentials stay in place. The new Stream Deck plugin
+adds separate power actions for all lights, PC Lights and PC Backlight.
+
+ICON UPDATE
+
+The original XXII Lighting Control icon now appears on the application,
+windows, taskbar, tray, Studio and Classic sidebars, installer, uninstaller
+and installed shortcuts. The Stream Deck plugin and category have the
+matching logo. Install the bundled plugin update to refresh its artwork.
+Existing Stream Deck actions and their individual symbols are unchanged.
+
+EFFECTS PREVIEW
+
+Effects shows live LEDs in 2D and 3D alongside the effect controls. Select
+Device to pick components, or LED to paint individual lights or drag a box.
+Ctrl-click adds to the selection. Open Advanced effects > Use selection
+to apply the layer to those LEDs. + Layer creates a layer. All LEDs clears
+the layer mask. Solo temporarily isolates the selection on live outputs too.
+Use the mouse wheel to zoom, middle drag to pan and right drag to orbit in
+3D. Press F to fit. Use Layout to move or rotate components. Press C in
+Effects to set the effect centre, then Done or Esc to return to the controls.
+
+ALSO INCLUDED FROM BETA 6
+
+PC BACKLIGHT
+Open PC Backlight (bulb icon) for Genio Wi-Fi lights. Studio imports
+compatible saved Lighting Control or GalaxyLights settings on first use.
+The original files remain untouched. Test checks the selected light and
+refreshes its power state if the device reports it. The app does not
+continuously poll your network. Add light creates another independent entry.
+
+Use Set up light or Edit connection to enter name, device ID, current local
+IP, 16-byte local key and Tuya protocol version. Leave the key blank to keep
+the existing key for the same ID. Alternatively, Import devices.json reads
+%USERPROFILE%\devices.json. Enter the ID first if the file lists multiple
+lights. Find IP scans the network for that ID. Save & test retains the IP.
+Studio stores these details as plain JSON in
+%LOCALAPPDATA%\XXII-ARGB\lighting-control.json. Keep both files private.
+Project backups and Stream Deck status exclude these credentials.
+
+Each light has colour, intensity, presets, effects and a sleep timer.
+Keep Studio running and the PC awake for timers and animated effects.
+Genio uses the local Tuya colour-light protocol with power on DPS 20,
+mode on 21 and colour on 24. Strip patterns send one sampled colour to the
+entire strip. Native scene values are model-specific. Use only known values.
+Shortcuts & legacy controls applies to the selected light. Old key bindings
+and the optional localhost bridge on port 18765 are off by default.
+The new Toggle All Lights key works without the bridge.
+
+STREAM DECK
+Install com.xxii.argb.streamDeckPlugin v2.3.1 and find XXII ARGB in
+Stream Deck. Use a Toggle action for one-button control. Choose On or Off
+for a fixed command, including in multi-actions.
+
+All Lights       Toggle All Lights       All Lights On       All Lights Off
+PC Lights        Toggle PC Lights        PC Lights On        PC Lights Off
+PC Backlight     Toggle PC Backlight     PC Backlight On     PC Backlight Off
+
+PC Lights controls mapped PC components. PC Backlight switches every
+configured Genio light without changing PC lights. All Lights covers both.
+The original PC power actions keep their IDs under clearer names.
+The Stream Deck page in Studio lets you test the same nine actions.
+Status follows the last known state in Studio. A mixed group turns off on
+the first toggle. Test refreshes supported Genio devices after an external
+power change. SETUP means no backlight is configured. UPDATE indicates the
+desktop build needs updating. Muted components and disabled vendors stay
+disabled. Exit stops Stream Deck control.
+
+GAMING MODE
+Gaming mode caps the preview at 15 FPS. Automatic gaming mode detects RTSS
+or a foreground executable linked to a profile. LED refresh stays independent.
+Minimising can unload the editor. Reopening resets the undo history.
+Show FPS is independently switchable. Lighting FPS counts frames computed by
+Studio and can drop to zero when idle. Optional game FPS comes from a running
+RivaTuner Statistics Server monitoring the foreground app. Studio reads the
+RTSS v2 shared counters without installing hooks. It keeps the last reading
+for ten seconds. The optional Game FPS Stream Deck key also shows this value.
+No in-game overlay is installed. Game performance varies by system.
+
+LAYOUT AND EFFECTS
+Both pages share the same lighting preview. Select devices or saved LED
+groups in Effects > Advanced effects > Target selection, or carry over
+a selection from Layout.
+Use Devices for port mapping.
+
+Open Layout, choose 3D and click a component. Select Move (W) to drag
+arrows or Rotate (E) to drag rings. Red is X, green is Y and blue is Z.
+Hold Shift while dragging to snap to 5 units or 15 degrees. Right-drag to
+orbit if an axis points straight at the camera. The Transform panel also
+accepts exact position and angle values. Positive layout Y points down.
+Ctrl-click to select multiple components. The handles rotate them together
+around their midpoint. A locked component prevents moving the selection.
+
+Select a layer in Effects and click Set effect centre (C). In 2D, click or drag
+to set X and Y without changing depth. In 3D, click a device or use the
+arrows to move the gold target. Enter exact X, Y and Z values in the panel.
+Case puts the target at 0,0,0. Selection uses selected devices or LEDs.
+The point stays fixed when devices move. Choose Done or press Esc to finish.
+Reset returns to the original 50% wave origin. Each layer saves independently.
+
+Try Galaxy Wave with Spread out from centre enabled. Directional waves
+become concentric and follow the distance to your target. Vortex and
+3D sphere use the centre directly. With Audio meter, choose a spatial
+background such as Rainbow wave. Solid colours, colour cycling and
+frequency routing do not depend on the centre.
+
+AUDIO METER
+1. In the main app, open Effects and click Audio meter · All LEDs.
+   This adds a new layer on top or brings your existing global audio layer
+   to the top. Toggle the eye to hear playback without the reactive lights.
+2. Play audio on your default Windows output. The spectrum shows a red bass
+   bar (30–180 Hz) and 16 treble bars (2–16 kHz). Midrange is excluded.
+   RAM sticks and the keyboard show treble. Other devices pulse with bass.
+   Device response overrides apply across all profiles for that device.
+3. Master, bass and treble gain go from 0 to 400%. If the bars stay full,
+   reduce gain. If the bars hardly move, raise it. Use smoothing for decay.
+4. Choose Rainbow wave, Colour cycle or another background, then set its
+   brightness in quiet passages. Choose None for a solid audio-only effect.
+   Bass hit colour cycles pink, cyan and violet by default. Select Off for
+   no flashes. Flash settings controls sensitivity, intensity and fade.
+5. Enable your controllers in Devices to control physical LEDs.
+   To control a Chroma keyboard with the Razer hub, turn off Controller only.
+   Multi-colour EQ bars need individual LED control. Set the type of each
+   memory stick to RAM. The mixer is unavailable in Classic and Preview.
+6. The main app uses Windows WASAPI playback loopback while powered on with
+   an enabled Audio meter layer. It analyses samples locally in memory. It
+   never opens a microphone or saves audio. Switch off all Audio meter layers
+   to stop capture. Changes to the default output are checked every 2 seconds.
+
+RAZER ARGB HUB AND ROG RTX 4070 TI
+1. The new Devices > Connect both action enables the six-port Razer USB
+   controller and ASUS Aura. Review the Chroma peripherals option before
+   confirming. Uncheck it to leave keyboard and mouse control with Synapse.
+   This does not start an installation or change any USB firmware settings.
+2. Effects > Advanced effects > PC lighting lists ports and GPUs. Test shows
+   a steady warm white for two seconds just on that output. Lights must be
+   on. Effect creates or reopens an independent layer for that output.
+   A new layer starts with Solid. Its controls affect only the chosen output.
+3. Each newly assigned hub port becomes a strip matching its detected count.
+   Chroma Link is a separate virtual device. The app keeps existing manual
+   splits. If Auto has no count, set the count in Devices > Razer lighting.
+   Set 66 only on a port actually holding that entire chain. If the LEDs are
+   divided between ports, enter the number for each one. Limits are 80 LEDs
+   per port and 240 in total. The USB protocol sends a complete frame for all
+   six ports. Unassigned positions can go black while the controller is live.
+4. Right-click a strip and choose Edit type / split LEDs. For example,
+   set Fans to 6 and LEDs per fan to 9 for a 54 LED chain. Click Split into
+   fans, then Apply. Use Add device to mix fans, pumps and strips. Addresses
+   are automatic unless you select Manual addresses. Test highlights only
+   the selected range on live hardware. Apply clears per-LED address swaps.
+5. The ROG template uses the zone count returned by ASUS Aura. A one-zone
+   GPU can only show one colour at a time. If multiple graphics cards are
+   listed, use Map and select the correct GPU at LED 1. Manual mapping can
+   reset per-LED offsets and corrections when counts change.
+6. If a port is missing, check the USB connection, detected counts and
+   connection status under Devices. If the card is missing, check that
+   Armoury Crate can see it under Aura Sync and that LightingService is
+   running. Avoid a second controller writing to the same lights. Choose
+   Rescan after correcting a connection issue. The GPU template on its own
+   cannot drive a card that the SDK does not expose.
+7. Disable Live output in Settings to release control. Settings > Open settings and logs
+   opens the folder containing studio.log. Keep the exact Razer and Aura
+   status messages if reporting a problem. No serial numbers are required.
+
+
+LAYOUT
+Use Ctrl + click or drag a box to select components. Ctrl + G names a group.
+Move a grouped part to move the entire group. Ctrl + Shift + G detaches it.
+The padlock freezes positions. Rotate with R. Arrows nudge, Shift moves ten,
+Ctrl + Up or Down changes depth. Use Transform for XYZ, rotations, component
+size, wiring order, alignment and spacing. Alt temporarily bypasses snapping.
+Settings > Place rear intake fans creates a linked row with editable counts.
+The default case and GPU are schematic. Position and rotate them to match
+your installation. In 3D use right drag to orbit, middle drag to pan, scroll
+to zoom. Drag the front face to move a component in XY. Use F to fit.
+Settings > Import OBJ component loads local triangular or polygon meshes
+up to 10,000 triangles. The lighting face starts as an editable strip.
+Use Ctrl + Z and Ctrl + Y for undo and redo. Delete removes selected parts.
+
+PER-LED CONTROL
+Switch to LED. Click a light, Ctrl + click to extend, paint across lights or
+start a box in empty space. Arrows nudge selected points within a component.
+Save a named LED group to reuse it. Under Effects choose + Layer to put a
+solid colour or any effect on just the selection. Use selection retargets
+the current layer. All LEDs removes the mask. Solo previews just the chosen
+lights, including on live hardware. Adjust opacity, blend, colours, direction,
+speed and wave scale. The top layer draws last. Ctrl + C and Ctrl + V copy
+lighting onto another selection. Save preset stores settings without a mask.
+
+PROFILES AND STREAM DECK
+Profiles share a single layout. Bind a profile to an executable name such as
+game.exe and enable foreground switching. This reads the executable name.
+Settings > Back up layout and profiles exports the PC project. Use that
+file when moving between PCs. Individual profile exports match device IDs or
+unique device names and types. Check layer masks after importing.
+Double-click com.xxii.argb.streamDeckPlugin with Stream Deck 6.6+ installed.
+The Start menu also has a plugin shortcut after installation. Keep the main
+app running. The Stream Deck page lists target numbers. Custom profile,
+effect, device, group and layer keys use the Target number field. Effect,
+speed and brightness keys affect the selected layer. The plugin does not
+enable hardware output. It communicates using local files and the Stream Deck
+loopback socket. Ctrl + Shift + F10 is an optional global power shortcut.
+
+DATA AND PRIVACY
+Settings live in %LOCALAPPDATA%\XXII-ARGB. Studio saves studio.json, keeps a
+startup copy as studio.previous.json and writes connection status to studio.log.
+Offline preview uses %LOCALAPPDATA%\XXII-ARGB-Preview. The first run imports
+compatible classic scenes and counts from scenes.txt. Classic layout and
+vendor settings stay separate. Uninstall leaves projects in place.
+Active reactive layers in the main app can analyse playback frequencies, key or mouse
+activity, 12 screen colours or CPU/GPU temperature locally, even when lighting
+output is paused. Disable those layers to stop sampling. No typed text, audio
+recordings or screenshots are stored. Temperature effects require an active
+LibreHardwareMonitor WMI provider. Missing sensor data can leave a layer dark.
+GitHub update checks are optional. Installation requires confirmation.
+See ROADMAP.md for what needs hardware verification and how to rebuild.

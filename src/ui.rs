@@ -1,5 +1,7 @@
 #[path = "editor.rs"]
 mod editor;
+#[path = "ports.rs"]
+mod ports;
 use super::{drivers::*, *};
 use std::{cell::RefCell, fs, path::PathBuf, time::Instant};
 type H = usize;
@@ -19,6 +21,8 @@ struct Class {
 struct Rect(i32, i32, i32, i32);
 #[cfg_attr(windows, link(name = "user32"))]
 extern "system" {
+    fn SetProcessDPIAware() -> i32;
+    fn ScreenToClient(h: H, p: &mut [i32; 2]) -> i32;
     fn GetClientRect(h: H, r: &mut Rect) -> i32;
     fn RegisterClassW(c: &Class) -> u16;
     fn CreateWindowExW(
@@ -37,6 +41,8 @@ extern "system" {
     ) -> H;
     fn AdjustWindowRect(r: &mut Rect, s: u32, m: i32) -> i32;
     fn LoadCursorW(i: H, id: H) -> H;
+    fn LoadIconW(i: H, id: H) -> H;
+    fn DrawIconEx(dc: H, x: i32, y: i32, icon: H, w: i32, h: i32, frame: u32, brush: H, flags: u32) -> i32;
     fn GetMessageW(m: *mut usize, h: H, a: u32, b: u32) -> i32;
     fn DispatchMessageW(m: *const usize) -> isize;
     fn DefWindowProcW(h: H, m: u32, w: H, l: isize) -> isize;
@@ -68,6 +74,10 @@ extern "system" {
     fn SelectObject(d: H, o: H) -> H;
     fn DeleteObject(o: H) -> i32;
     fn DeleteDC(d: H) -> i32;
+    fn SaveDC(h: H) -> i32;
+    fn RestoreDC(h: H, s: i32) -> i32;
+    fn IntersectClipRect(h: H, x: i32, y: i32, r: i32, b: i32) -> i32;
+    fn SetWindowOrgEx(h: H, x: i32, y: i32, o: H) -> i32;
     fn SetMapMode(d: H, mode: i32) -> i32;
     fn SetWindowExtEx(d: H, x: i32, y: i32, o: H) -> i32;
     fn SetViewportExtEx(d: H, x: i32, y: i32, o: H) -> i32;
@@ -100,16 +110,19 @@ fn wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain([0]).collect()
 }
 const W: i32 = 1100;
+const SIDE: i32 = 164;
+const SHELL_W: i32 = W + SIDE;
 const HEIGHT: i32 = 650;
 const WHITE: u32 = 0xf3f3fc;
 const DIM: u32 = 0xa2a6bb;
-const BG: u32 = 0x101215;
-const PANEL: u32 = 0x191d21;
-const TILE: u32 = 0x2a3036;
-const ACC: u32 = 0x71efad;
+const BG: u32 = 0x101013;
+const PANEL: u32 = 0x19191d;
+const TILE: u32 = 0x29292e;
+const ACC: u32 = 0xff4055;
 fn color(c: u32) -> u32 {
     c.swap_bytes() >> 8
 }
+#[derive(Clone, Copy)]
 struct Canvas(H);
 impl Canvas {
     unsafe fn rect(&self, x: i32, y: i32, w: i32, h: i32, c: u32, r: i32) {
@@ -151,7 +164,13 @@ impl Canvas {
         DeleteObject(f);
     }
 }
+fn grid_point(z: i32, x: i32, y: i32) -> (i32, i32) {
+    (18 + (x - 18) * 100 / z, 122 + (y - 122) * 100 / z)
+}
 struct App {
+    page: usize,
+    zoom: i32,
+    ports: Option<usb::Config>,
     hub: Shared,
     clock: Instant,
     profiles: [Scene; 3],
@@ -179,6 +198,8 @@ impl App {
             s += &p.encode();
             s.push('\n')
         }
+        s += &format!("zoom {}\n", self.zoom);
+        s += &h.usb.encode();
         for (key, parts) in &h.splits {
             s += &encode(key, parts)
         }
@@ -190,9 +211,245 @@ impl App {
         }
         self.saved = fs::write(&self.file, s).is_ok();
     }
+    fn deck_poll(&mut self) {
+        let dir = self.file.with_file_name("deck-commands");
+        let _ = fs::create_dir_all(&dir);
+        let mut files: Vec<_> = match fs::read_dir(&dir) {
+            Ok(v) => v
+                .filter_map(Result::ok)
+                .map(|e| e.path())
+                .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("cmd"))
+                .collect(),
+            Err(_) => return,
+        };
+        files.sort();
+        for path in files.into_iter().take(32) {
+            let Ok(cmd) = fs::read_to_string(&path) else {
+                continue;
+            };
+            if fs::remove_file(&path).is_err() {
+                continue;
+            }
+            {
+                let mut h = self.hub.lock().unwrap();
+                match cmd.trim() {
+                    "profile1" | "profile2" | "profile3" => {
+                        let i = (cmd.trim().as_bytes()[7] - b'1') as usize;
+                        self.profiles[self.slot] = h.scene;
+                        self.slot = i;
+                        h.scene = self.profiles[i];
+                    }
+                    "on" => h.scene.power = true,
+                    "off" => h.scene.power = false,
+                    "toggle" => h.scene.power = !h.scene.power,
+                    _ => continue,
+                }
+                h.edit = None;
+                for list in h.maps.iter_mut() {
+                    for m in std::sync::Arc::make_mut(list) {
+                        m.flash = None;
+                        for d in &mut m.children {
+                            d.flash = None;
+                        }
+                    }
+                }
+            }
+            self.save();
+        }
+        let power = self.hub.lock().unwrap().scene.power;
+        let state = format!("{} {}", self.slot + 1, power as u8);
+        let path = self.file.with_file_name("deck-state.txt");
+        if fs::read_to_string(&path).ok().as_deref() != Some(state.as_str()) {
+            let _ = fs::write(path, state);
+        }
+    }
+    fn shell_click(&mut self, x: i32, y: i32, drag: bool) {
+        if x < 0 {
+            if !drag && self.ports.is_none() && self.hub.lock().unwrap().edit.is_none() {
+                if (76..316).contains(&y) {
+                    self.page = ((y - 76) / 40) as usize;
+                } else if (476..516).contains(&y) {
+                    self.click(800, 32, false);
+                } else if (550..590).contains(&y) {
+                    self.page = 6;
+                }
+            }
+            return;
+        }
+        let modal = self.ports.is_some() || self.hub.lock().unwrap().edit.is_some();
+        if modal || self.page == 1 || y < 60 {
+            self.click(x, y, drag);
+            return;
+        }
+        match self.page {
+            0 if !drag && (100..150).contains(&y) => self.page = 1,
+            2 if x >= 781 && y < 634 => self.click(x, y, drag),
+            3 if (569..634).contains(&y) && x < 773 => self.click(x, y, drag),
+            4 if !drag && (120..180).contains(&y) => {
+                for i in 0..3 {
+                    if (30 + i * 220..230 + i * 220).contains(&x) {
+                        self.click(250 + i * 91, 32, false);
+                    }
+                }
+            }
+            6 if !drag && (100..145).contains(&y) => self.click(950, 32, false),
+            6 if !drag && (160..205).contains(&y) => self.click(150, 585, false),
+            _ => {}
+        }
+    }
+    unsafe fn shell_draw(&self, c: Canvas) {
+        self.draw(c);
+        let modal = self.ports.is_some() || self.hub.lock().unwrap().edit.is_some();
+        if !modal && self.page != 1 {
+            if self.page == 2 {
+                c.rect(0, 60, 780, 590, BG, 0);
+            } else if self.page == 3 {
+                c.rect(0, 60, W, 505, BG, 0);
+                c.rect(775, 565, 325, 85, BG, 0);
+            } else {
+                c.rect(0, 60, W, 590, BG, 0);
+            }
+            let headings = [
+                "Home",
+                "Layout",
+                "Effects",
+                "Devices",
+                "Profiles",
+                "Stream Deck",
+                "Settings",
+            ];
+            c.text(30, 75, 24, WHITE, headings[self.page]);
+            match self.page {
+                0 => {
+                    c.button(30, 110, 240, 36, "Open lighting layout", true);
+                    c.text(
+                        30,
+                        170,
+                        16,
+                        DIM,
+                        "Arrange devices and preview your lighting in Layout.",
+                    );
+                }
+                2 => {
+                    c.text(
+                        30,
+                        120,
+                        17,
+                        DIM,
+                        "Choose an effect, colour, brightness and speed on the right.",
+                    );
+                }
+                3 => {
+                    c.text(
+                        30,
+                        120,
+                        17,
+                        DIM,
+                        "Enable vendor integrations or configure Razer USB below.",
+                    );
+                }
+                4 => {
+                    for i in 0..3 {
+                        c.button(
+                            30 + i * 220,
+                            120,
+                            200,
+                            60,
+                            &format!("Profile {}", i + 1),
+                            self.slot == i as usize,
+                        );
+                    }
+                }
+                5 => {
+                    c.text(
+                        30,
+                        125,
+                        17,
+                        WHITE,
+                        "Install the bundled plugin using streamdeck\\Install.cmd",
+                    );
+                    c.text(
+                        30,
+                        165,
+                        16,
+                        DIM,
+                        "Available actions: profiles 1–3, lights on, off and toggle.",
+                    );
+                }
+                6 => {
+                    c.button(30, 100, 260, 45, "Check for updates", false);
+                    c.button(30, 160, 260, 45, "Razer USB settings", false);
+                }
+                _ => {}
+            }
+        }
+        c.rect(-SIDE, 0, SIDE, HEIGHT, 0x121215, 0);
+        #[cfg(windows)]
+        {
+            let logo = LoadIconW(GetModuleHandleW(0), super::APP_ICON as H);
+            DrawIconEx(c.0, -SIDE + 10, 14, logo, 44, 44, 0, 0, 3);
+        }
+        c.text(-SIDE + 61, 17, 17, WHITE, "XXII ARGB");
+        c.text(-SIDE + 61, 40, 12, DIM, "STUDIO");
+        for (i, label) in [
+            "Home",
+            "Layout",
+            "Effects",
+            "Devices",
+            "Profiles",
+            "Stream Deck",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let y = 76 + i as i32 * 40;
+            c.rect(
+                -SIDE + 8,
+                y,
+                148,
+                34,
+                if self.page == i { 0x39191f } else { 0x19191d },
+                7,
+            );
+            c.text(
+                -SIDE + 20,
+                y + 8,
+                15,
+                if self.page == i { ACC } else { WHITE },
+                label,
+            );
+        }
+        let power = self.hub.lock().unwrap().scene.power;
+        c.button(
+            -SIDE + 8,
+            476,
+            148,
+            34,
+            if power { "Lights on" } else { "Lights off" },
+            power,
+        );
+        c.button(-SIDE + 8, 550, 148, 34, "Settings", self.page == 6);
+        c.text(-SIDE + 15, 610, 13, DIM, "v0.10.0 beta 1");
+    }
     fn click(&mut self, x: i32, y: i32, drag: bool) {
         let hit = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
         let mut h = self.hub.lock().unwrap();
+        if let Some(mut cfg) = self.ports {
+            if !drag {
+                match cfg.controls(x, y, h.detected.unwrap_or_default()) {
+                    1 => {
+                        h.usb = cfg;
+                        h.enabled[0] = true;
+                        h.rev = h.rev.wrapping_add(1);
+                        self.ports = None;
+                        self.selected = None;
+                    }
+                    2 => self.ports = None,
+                    _ => self.ports = Some(cfg),
+                }
+            }
+            return;
+        }
         if let Some(mut edit) = h.edit.take() {
             let action = edit.click_panel(x, y, drag);
             if action == 0 {
@@ -228,6 +485,20 @@ impl App {
         if !drag {
             self.drag = None;
             self.moving = None;
+            if hit(121, 573, 86, 28) {
+                self.ports = Some(h.usb);
+                return;
+            }
+            if hit(111, 16, 119, 34) {
+                self.zoom = if x < 146 {
+                    (self.zoom - 10).max(40)
+                } else if x >= 196 {
+                    (self.zoom + 10).min(100)
+                } else {
+                    100
+                };
+                return;
+            }
             for i in 0..3 {
                 if hit(242 + i * 91, 16, 84, 34) {
                     self.profiles[self.slot] = s;
@@ -263,8 +534,8 @@ impl App {
             if hit(946, 575, 122, 34) {
                 s.reverse = !s.reverse
             }
-            for i in 0..24 {
-                if hit(793 + i % 3 * 96, 103 + i / 3 * 33, 90, 29) {
+            for i in 0..MODES.len() as i32 {
+                if hit(793 + i % 3 * 96, 103 + i / 3 * 26, 90, 23) {
                     s.mode = i as usize
                 }
             }
@@ -344,6 +615,8 @@ impl App {
                 }
             }
             if hit(19, 122, 754, 434) {
+                let (x, y) = grid_point(self.zoom, x, y);
+                let hit = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
                 let maps = self.visible(&h.maps);
                 for (v, j) in order(&maps, self.selected).into_iter().rev() {
                     let m = lookup(&maps, v, j).unwrap();
@@ -358,7 +631,14 @@ impl App {
             }
         }
         if let Some((v, j, dx, dy)) = self.moving {
-            let pos = ((x - dx).clamp(0, 754), (y - dy).clamp(0, 550));
+            let (x, y) = grid_point(self.zoom, x, y);
+            let (w, hh) = lookup(&self.visible(&h.maps), v, j)
+                .map(Map::size)
+                .unwrap_or((0, 0));
+            let pos = (
+                (x - dx).clamp(12, 75400 / self.zoom - w - 12),
+                (y - dy).clamp(79, 56 + 43400 / self.zoom - hh - 12),
+            );
             if let Some(i) = child(j) {
                 let demo = h.maps.iter().all(|l| l.is_empty());
                 let maps = if demo { &mut self.demo } else { &mut h.maps };
@@ -399,6 +679,11 @@ impl App {
         }
     }
     unsafe fn draw(&self, c: Canvas) {
+        if let Some(cfg) = self.ports {
+            let h = self.hub.lock().unwrap();
+            cfg.draw_ports(c, h.detected, &h.status[0].1);
+            return;
+        }
         if let Some(edit) = {
             let h = self.hub.lock().unwrap();
             h.edit.clone()
@@ -424,7 +709,9 @@ impl App {
             c.rect(20 + 7 * i, 22, 4, 21, if i == 0 { WHITE } else { ACC }, 4)
         }
         c.text(61, 18, 21, WHITE, "XXII");
-        c.text(118, 24, 13, DIM, "ARGB STUDIO");
+        c.button(111, 16, 32, 34, "−", false);
+        c.button(146, 16, 48, 34, &format!("{}%", self.zoom), false);
+        c.button(197, 16, 33, 34, "+", false);
         for i in 0..3 {
             c.button(
                 242 + i * 91,
@@ -446,26 +733,36 @@ impl App {
             !s.power,
         );
         c.button(903, 16, 179, 34, "Check for updates", false);
-        c.rect(18, 66, 754, 490, 0x23262b, 14);
-        for i in 1..38 {
+        c.rect(18, 66, 754, 490, 0x17171b, 14);
+        let saved = SaveDC(c.0);
+        IntersectClipRect(c.0, 18, 122, 772, 556);
+        let z = self.zoom;
+        SetWindowExtEx(c.0, SHELL_W * 100 / z, HEIGHT * 100 / z, 0);
+        SetWindowOrgEx(c.0, 18 - (SIDE + 18) * 100 / z, 122 - 12200 / z, 0);
+        for i in 1..(3800 / z + 2) {
             c.rect(
                 18 + i * 20,
                 67,
                 1,
-                488,
-                if i % 5 == 0 { 0x404449 } else { 0x292d32 },
+                1250,
+                if i % 5 == 0 { 0x39393f } else { 0x252529 },
                 0,
             )
         }
-        for i in 1..25 {
+        for i in 1..(2500 / z + 2) {
             c.rect(
                 19,
                 66 + i * 20,
-                752,
+                1900,
                 1,
-                if i % 5 == 0 { 0x404449 } else { 0x292d32 },
+                if i % 5 == 0 { 0x39393f } else { 0x252529 },
                 0,
             )
+        }
+        if demo && maps[0].iter().any(|m| m.name == "ROG Strix 4070 Ti") {
+            c.rect(45, 132, 600, 423, 0x45454b, 12);
+            c.rect(49, 136, 592, 415, 0x1b1b20, 10);
+            c.text(57, 532, 13, DIM, "CORSAIR 4000D - schematic");
         }
         for (v, j) in order(&maps, self.selected) {
             let map = lookup(&maps, v, j).unwrap();
@@ -476,7 +773,7 @@ impl App {
             let accent = if selected { ACC } else { 0x59616a };
             let title = if demo {
                 format!("Demo   /   {}", map.name)
-            } else if v == 0 {
+            } else if v == 0 && !maps[v][parent(j)].key.starts_with("usb-") {
                 format!("Chroma   /   {}", map.name)
             } else {
                 format!(
@@ -530,10 +827,12 @@ impl App {
                 c.rect(x + 46, y + 46, 24, 24, 0x424952, 24);
             }
             if map.kind == 4 {
-                c.rect(x + 20, y - 6, 44, 14, 0x101215, 6)
+                c.rect(x + 20, y - 6, 44, 14, 0x101013, 6)
             }
             if map.kind == 1 {
-                c.rect(x + 6, y + h - 28, w - 12, 22, 0x17191c, 7)
+                c.rect(x + 6, y + 142, w - 12, h - 148, 0x17191c, 12);
+                c.text(x + w / 2 - 40, y + 174, 12, DIM, "WRIST REST");
+                c.rect(x + 4, y + h - 5, w - 8, 2, 0x414148, 1)
             }
             for i in (0..map.pts.len()).step_by(map.pts.len().div_ceil(800).max(1)) {
                 let (u, vv) = map.pts[i];
@@ -545,8 +844,8 @@ impl App {
                 );
                 match map.kind {
                     1 => {
-                        let py = y + 10 + (vv * 78.) as i32;
-                        let mut kw = 11;
+                        let py = y + 15 + (vv * 105.) as i32;
+                        let mut kw = 17;
                         if v == 0 {
                             let row = i / 22;
                             let k = i % 22;
@@ -557,7 +856,7 @@ impl App {
                                 continue;
                             }
                             if row == 5 && k == 4 {
-                                kw = 92
+                                kw = 112
                             }
                         }
                         c.rect(px - 5, py - 5, kw, 12, col, 3);
@@ -593,22 +892,31 @@ impl App {
                 }
             }
             if map.kind == 2 {
-                c.rect(x + 33, y + 3, 2, 36, 0x33383d, 0);
-                c.rect(x + 29, y + 11, 10, 20, 0x4c545a, 9);
-                c.rect(x + 31, y + 13, 6, 16, 0x131619, 6);
+                c.rect(x + w / 2, y + 3, 2, 36, 0x33383d, 0);
+                c.rect(x + w / 2 - 5, y + 11, 10, 20, 0x4c545a, 9);
+                c.rect(x + w / 2 - 3, y + 13, 6, 16, 0x131619, 6);
                 let [r, g, b] = map.sample(s, t, map.pts.len() / 2, origin);
-                c.rect(x + 25, y + 62, 18, 16, u32::from_be_bytes([0, r, g, b]), 16);
-                c.rect(x + 29, y + 65, 10, 9, 0x101316, 10)
+                c.rect(
+                    x + w / 2 - 9,
+                    y + h - 38,
+                    18,
+                    16,
+                    u32::from_be_bytes([0, r, g, b]),
+                    16,
+                );
+                c.rect(x + w / 2 - 5, y + h - 35, 10, 9, 0x101316, 10)
             }
         }
-        c.rect(20, 68, 750, 52, 0x191c20, 9);
+        RestoreDC(c.0, saved);
+        c.rect(20, 68, 750, 52, 0x1c1c21, 9);
         c.button(25, 77, 25, 34, "‹", false);
         c.button(53, 77, 25, 34, "›", false);
-        if let Some((v, m)) = self
-            .selected
-            .and_then(|(v, j)| lookup(&maps, v, j).map(|m| (v, m)))
-        {
-            let group = if demo {
+        if let Some((v, m, direct)) = self.selected.and_then(|(v, j)| {
+            lookup(&maps, v, j).map(|m| (v, m, maps[v][parent(j)].key.starts_with("usb-")))
+        }) {
+            let group = if direct {
+                "Razer USB"
+            } else if demo {
                 "Demo"
             } else {
                 ["Chroma group", "ASUS", "iCUE"][v]
@@ -629,7 +937,11 @@ impl App {
                     "{}  ·  {} {}",
                     group,
                     m.pts.len(),
-                    if demo || v == 0 { "pts" } else { "LEDs" }
+                    if demo || v == 0 && !direct {
+                        "pts"
+                    } else {
+                        "LEDs"
+                    }
                 ),
             );
             c.button(258, 77, 162, 34, "Edit / split LEDs", false);
@@ -695,8 +1007,11 @@ impl App {
                 577,
                 15,
                 WHITE,
-                ["Razer Chroma", "ASUS Aura", "Corsair iCUE"][i],
+                ["Razer", "ASUS Aura", "Corsair iCUE"][i],
             );
+            if i == 0 {
+                c.button(121, 573, 86, 28, "Razer USB", false)
+            }
             c.rect(x + 194, 579, 36, 18, if en[i] { ACC } else { TILE }, 18);
             c.rect(x + if en[i] { 214 } else { 196 }, 581, 14, 14, BG, 14);
             c.text(
@@ -719,14 +1034,14 @@ impl App {
         }
         c.rect(781, 66, 301, 567, PANEL, 16);
         c.text(795, 75, 18, WHITE, "Effects");
-        c.text(1000, 79, 13, ACC, "24 presets");
+        c.text(1000, 79, 13, ACC, "30 presets");
         for (i, name) in MODES.iter().enumerate() {
             let n = i as i32;
             c.button(
                 793 + n % 3 * 96,
-                103 + n / 3 * 33,
+                103 + n / 3 * 26,
                 90,
-                29,
+                23,
                 name,
                 s.mode == i,
             )
@@ -765,7 +1080,7 @@ impl App {
             14,
             if self.saved { DIM } else { 0xff7777 },
             if self.saved {
-                "v0.4.0   ·   Auto save"
+                "v0.10.0 beta 1   ·   Auto save"
             } else {
                 "Save failed"
             },
@@ -819,15 +1134,29 @@ impl Canvas {
         GetTextExtentPoint32W(self.0, label.as_ptr(), label.len() as i32 - 1, &mut dim);
         SelectObject(self.0, old);
         DeleteObject(f);
-        self.text(
-            x + (w - dim[0]) / 2,
-            y + (h - dim[1]) / 2,
-            14,
-            if on { BG } else { WHITE },
-            title,
-        )
+        self.text(x + (w - dim[0]) / 2, y + (h - dim[1]) / 2, 14, WHITE, title)
     }
 }
+fn pc_demo() -> [Layout; 3] {
+    let maps = [
+        ("Front fan 1", 2003, 16),
+        ("Front fan 2", 2003, 16),
+        ("Front fan 3", 2003, 16),
+        ("Top fan", 2003, 16),
+        ("Rear fan", 2003, 16),
+        ("CPU pump", 2005, 18),
+        ("RAM 1", 2001, 10),
+        ("RAM 2", 2001, 10),
+        ("RAM 3", 2001, 10),
+        ("RAM 4", 2001, 10),
+        ("ROG Strix 4070 Ti", 2006, 16),
+    ]
+    .into_iter()
+    .map(|(n, k, c)| Map::new(n.into(), k, c))
+    .collect::<Vec<_>>();
+    [maps.into(), Vec::new().into(), Vec::new().into()]
+}
+#[cfg(test)]
 fn demo() -> [Layout; 3] {
     let mut c = chroma().as_ref().clone();
     c.truncate(3);
@@ -838,14 +1167,23 @@ fn demo() -> [Layout; 3] {
     ]
 }
 #[cfg(windows)]
-fn updates() {
+pub(crate) fn updates() {
+    check_updates("stable", None);
+}
+#[cfg(windows)]
+pub(crate) fn check_updates(
+    channel: &str,
+    studio: Option<tao::event_loop::EventLoopProxy<String>>,
+) {
+    use std::io::{BufRead, BufReader};
     use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
     let exe = std::env::current_exe().unwrap();
-    let _ = std::process::Command::new(
+    let mut command = Command::new(
         std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap())
             .join("System32/WindowsPowerShell/v1.0/powershell.exe"),
-    )
-    .args([
+    );
+    command.args([
         "-NoProfile",
         "-NonInteractive",
         "-STA",
@@ -853,13 +1191,32 @@ fn updates() {
         "& ([scriptblock]::Create($env:XXII_UPDATE))",
     ])
     .env("XXII_UPDATE", include_str!("update.ps1"))
+    .env("XXII_CHANNEL", channel)
     .env("XXII_APP", exe)
     .env("XXII_PID", std::process::id().to_string())
-    .creation_flags(0x08000000)
-    .spawn();
+    .env("XXII_STUDIO", if studio.is_some() { "1" } else { "0" })
+    .creation_flags(0x08000000);
+    if studio.is_some() {
+        command.stdout(Stdio::piped());
+    }
+    if let Ok(mut child) = command.spawn() {
+        std::thread::spawn(move || {
+            // A normal window close can hide Studio. The updater requests a
+            // graceful exit through its own pipe after approval and verification.
+            if let (Some(proxy), Some(out)) = (studio, child.stdout.take()) {
+                for line in BufReader::new(out).lines().map_while(Result::ok) {
+                    if line.trim() == "XXII_READY_TO_RESTART" {
+                        let _ = proxy.send_event(r#"{"cmd":"quit"}"#.to_string());
+                        break;
+                    }
+                }
+            }
+            let _ = child.wait();
+        });
+    }
 }
 #[cfg(not(windows))]
-fn updates() {}
+pub(crate) fn updates() {}
 #[derive(Debug, Clone, Copy)]
 struct View {
     x: i32,
@@ -869,9 +1226,9 @@ struct View {
 }
 impl View {
     fn fit(width: i32, height: i32) -> Self {
-        let scale = (width as f64 / W as f64).min(height as f64 / HEIGHT as f64);
-        let w = ((W as f64 * scale).round() as i32).max(1);
-        let h = ((HEIGHT as f64 * scale).round() as i32).max(1);
+        // Use the entire client area, with the same transform for painting and input.
+        let w = width.max(1);
+        let h = height.max(1);
         Self {
             x: (width - w) / 2,
             y: (height - h) / 2,
@@ -881,7 +1238,7 @@ impl View {
     }
     fn point(self, x: i32, y: i32) -> (i32, i32) {
         (
-            ((x - self.x) * W).div_euclid(self.w),
+            ((x - self.x) * SHELL_W).div_euclid(self.w) - SIDE,
             ((y - self.y) * HEIGHT).div_euclid(self.h),
         )
     }
@@ -895,8 +1252,8 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
     match m {
         36 => {
             let mm = l as *mut i32;
-            *mm.add(6) = 815;
-            *mm.add(7) = 520;
+            *mm.add(6) = 1000;
+            *mm.add(7) = 600;
             0
         }
         5 => {
@@ -909,7 +1266,35 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
         }
         20 => 1,
         275 => {
+            APP.with(|v| {
+                if let Some(a) = v.borrow_mut().as_mut() {
+                    a.deck_poll();
+                }
+            });
             if IsIconic(h) == 0 {
+                InvalidateRect(h, 0, 0);
+            }
+            0
+        }
+        522 => {
+            let mut p = [l as i16 as i32, (l >> 16) as i16 as i32];
+            ScreenToClient(h, &mut p);
+            let (width, height) = bounds(h);
+            let (x, y) = View::fit(width, height).point(p[0], p[1]);
+            if (18..772).contains(&x) && (122..556).contains(&y) {
+                APP.with(|v| {
+                    if let Some(a) = v.borrow_mut().as_mut() {
+                        if a.page == 1
+                            && a.ports.is_none()
+                            && a.hub.lock().unwrap().edit.is_none()
+                            && a.moving.is_none()
+                        {
+                            a.zoom =
+                                (a.zoom + 10 * ((w >> 16) as i16).signum() as i32).clamp(40, 100);
+                            a.save();
+                        }
+                    }
+                });
                 InvalidateRect(h, 0, 0);
             }
             0
@@ -923,7 +1308,7 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
                     let (width, height) = bounds(h);
                     let (x, y) =
                         View::fit(width, height).point(l as i16 as i32, (l >> 16) as i16 as i32);
-                    a.click(x, y, m == 512)
+                    a.shell_click(x, y, m == 512)
                 }
             });
             InvalidateRect(h, 0, 0);
@@ -952,15 +1337,17 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
             SetBkMode(b, 1);
             Canvas(b).rect(0, 0, width, height, BG, 0);
             SetMapMode(b, 8);
-            SetWindowExtEx(b, W, HEIGHT, 0);
+            SetWindowExtEx(b, SHELL_W, HEIGHT, 0);
+            SetWindowOrgEx(b, -SIDE, 0, 0);
             SetViewportExtEx(b, view.w, view.h, 0);
             SetViewportOrgEx(b, view.x, view.y, 0);
             APP.with(|v| {
                 if let Some(a) = v.borrow().as_ref() {
-                    a.draw(Canvas(b))
+                    a.shell_draw(Canvas(b))
                 }
             });
             SetMapMode(b, 1);
+            SetWindowOrgEx(b, 0, 0, 0);
             SetViewportOrgEx(b, 0, 0, 0);
             BitBlt(dc, 0, 0, width, height, b, 0, 0, 0xcc0020);
             SelectObject(b, prev);
@@ -973,13 +1360,20 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
     }
 }
 pub unsafe fn run() {
+    SetProcessDPIAware();
+    let preview = std::env::args().any(|a| a == "--preview");
     let clock = Instant::now();
     let hub = Shared::default();
     let mut file = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
-    file.push("XXII-ARGB");
+    file.push(if preview {
+        "XXII-ARGB-Preview"
+    } else {
+        "XXII-ARGB"
+    });
     let _ = fs::create_dir_all(&file);
     file.push("scenes.txt");
     let mut a = App {
+        page: 1,
         hub: hub.clone(),
         clock,
         file,
@@ -989,7 +1383,9 @@ pub unsafe fn run() {
         saved: true,
         selected: None,
         moving: None,
-        demo: demo(),
+        demo: pc_demo(),
+        zoom: 100,
+        ports: None,
     };
     a.profiles[1].mode = 1;
     a.profiles[2].mode = 4;
@@ -1010,6 +1406,14 @@ pub unsafe fn run() {
                 }
             }
             for l in lines {
+                if let Some(n) = l.strip_prefix("zoom ") {
+                    a.zoom = n.parse::<i32>().unwrap_or(100).clamp(40, 100);
+                    continue;
+                }
+                if let Some(cfg) = usb::Config::parse(l) {
+                    h.usb = cfg;
+                    continue;
+                }
                 if let Some((key, parts)) = decode(l) {
                     h.splits.insert(key, parts);
                     continue;
@@ -1035,17 +1439,41 @@ pub unsafe fn run() {
                 }
             }
         }
+        if preview {
+            for (j, pos) in [
+                (480, 80),
+                (480, 215),
+                (480, 350),
+                (65, 80),
+                (200, 80),
+                (65, 220),
+                (200, 220),
+                (235, 220),
+                (270, 220),
+                (305, 220),
+                (65, 370),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                h.places.entry((0, j)).or_insert(pos);
+            }
+        }
         h.scene = a.profiles[a.slot];
     }
     APP.with(|v| *v.borrow_mut() = Some(a));
-    let name = wide("XXII ARGB Studio");
+    let name = wide(if preview {
+        "XXII ARGB Studio - Offline PC Preview"
+    } else {
+        "XXII ARGB Studio"
+    });
     let i = GetModuleHandleW(0);
     let class = Class {
         style: 0,
         proc,
         extra: 0,
         instance: i,
-        icon: 0,
+        icon: LoadIconW(i, super::APP_ICON as H),
         cursor: LoadCursorW(0, 32512),
         bg: 0,
         menu: 0,
@@ -1053,7 +1481,7 @@ pub unsafe fn run() {
     };
     RegisterClassW(&class);
     let style = 0xcf0000;
-    let mut r = Rect(0, 0, W, HEIGHT);
+    let mut r = Rect(0, 0, SHELL_W, HEIGHT);
     AdjustWindowRect(&mut r, style, 0);
     let width = (r.2 - r.0).min(GetSystemMetrics(0));
     let height = (r.3 - r.1).min(GetSystemMetrics(1) - 48);
@@ -1077,7 +1505,11 @@ pub unsafe fn run() {
     DwmSetWindowAttribute(h, 20, &1, 4);
     ShowWindow(h, 1);
     SetTimer(h, 1, 45, 0);
-    let jobs = [0, 1, 2].map(|n| worker(n, hub.clone(), clock));
+    let jobs: Vec<_> = if preview {
+        Vec::new()
+    } else {
+        (0..3).map(|n| worker(n, hub.clone(), clock)).collect()
+    };
     let mut message = [0usize; 8];
     while GetMessageW(message.as_mut_ptr(), 0, 0, 0) > 0 {
         DispatchMessageW(message.as_ptr());
@@ -1091,6 +1523,7 @@ pub unsafe fn run() {
 #[test]
 fn mouse_controls() {
     let mut a = App {
+        page: 1,
         hub: Shared::default(),
         clock: Instant::now(),
         profiles: [Scene::default(); 3],
@@ -1101,6 +1534,8 @@ fn mouse_controls() {
         selected: None,
         moving: None,
         demo: demo(),
+        zoom: 100,
+        ports: None,
     };
     a.click(800, 115, false);
     a.click(874, 520, false);
@@ -1136,7 +1571,7 @@ fn resize_hits() {
         assert!(view.x >= 0 && view.y >= 0 && view.w <= w && view.h <= h);
         for (x, y) in [(704, 94), (332, 94), (916, 521), (56, 582)] {
             let (u, v) = view.point(
-                view.x + (x * view.w + W / 2) / W,
+                view.x + ((x + SIDE) * view.w + SHELL_W / 2) / SHELL_W,
                 view.y + (y * view.h + HEIGHT / 2) / HEIGHT,
             );
             assert!((x - u).abs() <= 2 && (y - v).abs() <= 2)
@@ -1146,6 +1581,7 @@ fn resize_hits() {
 #[test]
 fn selection_test() {
     let mut a = App {
+        page: 1,
         hub: Shared::default(),
         clock: Instant::now(),
         file: PathBuf::new(),
@@ -1156,6 +1592,8 @@ fn selection_test() {
         selected: None,
         moving: None,
         demo: demo(),
+        zoom: 100,
+        ports: None,
     };
     let mut m = Map::new("LEDs".into(), 0, 12);
     m.assign_id(1, 0);
@@ -1196,6 +1634,7 @@ fn selection_test() {
 #[test]
 fn split_apply_cancel_and_restore() {
     let mut a = App {
+        page: 1,
         hub: Shared::default(),
         clock: Instant::now(),
         file: PathBuf::new(),
@@ -1206,6 +1645,8 @@ fn split_apply_cancel_and_restore() {
         selected: Some((1, 0)),
         moving: None,
         demo: demo(),
+        zoom: 100,
+        ports: None,
     };
     let mut m = Map::new("header".into(), 0, 32);
     m.assign_id(1, 0);
@@ -1231,4 +1672,41 @@ fn split_apply_cancel_and_restore() {
     let h = a.hub.lock().unwrap();
     assert!(h.splits.is_empty());
     assert!(h.maps[1][0].children.is_empty())
+}
+
+#[test]
+fn zoom_and_port_controls() {
+    let mut a = App {
+        page: 1,
+        hub: Shared::default(),
+        clock: Instant::now(),
+        file: PathBuf::new(),
+        profiles: [Scene::default(); 3],
+        slot: 0,
+        drag: None,
+        saved: true,
+        selected: None,
+        moving: None,
+        demo: demo(),
+        zoom: 100,
+        ports: None,
+    };
+    for _ in 0..8 {
+        a.click(122, 30, false)
+    }
+    assert_eq!(a.zoom, 40);
+    assert_eq!(grid_point(40, 58, 162), (118, 222));
+    a.click(58, 162, false);
+    assert_eq!(a.selected, Some((0, 0)));
+    a.click(523, 310, true);
+    assert!(a.hub.lock().unwrap().places[&(0, 0)].0 > 754);
+    a.click(168, 25, false);
+    assert_eq!(a.zoom, 100);
+    a.click(140, 584, false);
+    a.click(520, 170 + 58 * 4, false);
+    a.click(950, 590, false);
+    let h = a.hub.lock().unwrap();
+    assert!(h.usb.direct);
+    assert_eq!(h.usb.counts[4], Some(66));
+    assert!(h.enabled[0])
 }

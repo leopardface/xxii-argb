@@ -119,7 +119,7 @@ impl Edit {
             if i / 6 == self.at / 6 {
                 let y = 204 + (i % 6) as i32 * 48;
                 let active = self.at == i;
-                c.rect(36, y, 370, 43, if active { 0x204436 } else { TILE }, 9);
+                c.rect(36, y, 370, 43, if active { 0x49202a } else { TILE }, 9);
                 c.text(
                     49,
                     y + 11,

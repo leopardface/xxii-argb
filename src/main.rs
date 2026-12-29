@@ -1,15 +1,71 @@
 #![windows_subsystem = "windows"]
+#[cfg(any(windows,test))]
+mod native_frame;
+#[cfg(any(windows,test))]
+mod motion;
+#[cfg(any(windows,test))]
+mod background;
+#[cfg(windows)]
+mod performance;
+// Resource ID assigned to assets/xxii.ico in build.rs.
+#[cfg(any(windows,test))]
+const APP_ICON: u16 = 1;
 #[cfg(any(windows, test))]
 mod drivers;
+#[cfg(any(windows,test))]
+mod room;
+#[cfg(any(windows,test))]
+mod fps;
 mod layout;
+#[cfg(any(windows, test))]
+mod spectrum;
+#[cfg(windows)]
+mod loopback;
 mod parts;
+mod usb;
 use layout::*;
 use parts::*;
+#[cfg(windows)]
+mod studio;
+#[cfg(any(windows,test))]
+mod tray_settings;
 #[cfg(any(windows, test))]
 mod ui;
 #[cfg(windows)]
 fn main() {
-    unsafe { ui::run() }
+    // Keep two copies of Studio from fighting for the same lighting endpoints.
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CreateMutexW(attr: usize, owner: i32, name: *const u16) -> usize;
+        fn GetLastError() -> u32;
+    }
+    let preview = std::env::args().any(|v| v == "--preview");
+    let name: Vec<u16> = if preview {
+        r"Local\XXII-ARGB-Preview"
+    } else {
+        r"Local\XXII-ARGB-Studio"
+    }
+    .encode_utf16()
+    .chain([0])
+    .collect();
+    unsafe {
+        let handle = CreateMutexW(0, 0, name.as_ptr());
+        if handle != 0 && GetLastError() == 183 {
+            let title = windows::core::w!("XXII ARGB");
+            let _ = windows::Win32::UI::WindowsAndMessaging::MessageBoxW(
+                None,
+                windows::core::w!("Studio is already open. Check the taskbar or system tray."),
+                title,
+                Default::default(),
+            );
+            return;
+        }
+    }
+    if std::env::args().any(|v| v == "--classic") {
+        unsafe { ui::run() }
+    } else {
+        studio::run()
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Scene {
@@ -32,7 +88,7 @@ impl Default for Scene {
         }
     }
 }
-const MODES: [&str; 24] = [
+const MODES: [&str; 30] = [
     "Solid",
     "Breathe",
     "Cycle",
@@ -57,6 +113,12 @@ const MODES: [&str; 24] = [
     "Vortex",
     "Twin tails",
     "Glacier",
+    "Galaxy Wave",
+    "Firestorm",
+    "Ice Flow",
+    "Red Pulse",
+    "Neon Circuit",
+    "Lightning",
 ];
 impl Scene {
     #[cfg(test)]
@@ -139,6 +201,27 @@ impl Scene {
                 hue(0.52 + 0.13 * wave(p + y)),
                 0.18 + 0.82 * wave(5. * x - y + p).powi(4),
             ),
+            24 => (hue(x * 0.85 + y * 0.45 - p), 0.75 + 0.25 * wave(x + y - p)),
+            25 => (
+                hue(0.015 + 0.10 * cloud),
+                0.22 + 0.78 * wave(y * 2. - p * 2. + cloud).powi(2),
+            ),
+            26 => (
+                hue(0.49 + 0.13 * wave(x + y - p)),
+                0.4 + 0.6 * wave(x * 2. + y - p),
+            ),
+            27 => ([255., 12., 35.], 0.12 + 0.88 * wave(p - x * 0.7 - y * 0.3)),
+            28 => (
+                hue(if wave(x * 2. - p) > 0.5 { 0.48 } else { 0.78 }),
+                0.18 + 0.82 * trail(p - x - y * 0.6),
+            ),
+            29 => {
+                let flash = wave(p * 2. - x * 0.3 - y * 0.2).powi(12);
+                (
+                    [35. + 220. * flash, 45. + 210. * flash, 130. + 125. * flash],
+                    0.25 + 0.75 * flash,
+                )
+            }
             _ => (base, 1.),
         };
         rgb.map(|v| (v * b * self.brightness as f32 / 100.).round() as u8)
@@ -196,6 +279,20 @@ mod tests {
         s.mode = 0;
         s.brightness = 100;
         assert_eq!(s.pixel(1., 2, 3), s.rgb)
+    }
+    #[test]
+    fn new_effects() {
+        for mode in 24..MODES.len() {
+            let mut s = Scene::default();
+            s.mode = mode;
+            assert_eq!(Scene::parse(&s.encode()), Some(s));
+            let c = s.xy(1.2, 0.2, 0.4);
+            assert!(c.iter().all(|v| *v <= 166));
+            s.reverse = true;
+            assert_eq!(c, s.xy(1.2, 0.8, 0.4));
+            s.power = false;
+            assert_eq!(s.xy(1.2, 0.2, 0.4), [0; 3]);
+        }
     }
     #[test]
     fn effects() {

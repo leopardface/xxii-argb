@@ -1,9 +1,14 @@
-name: Windows release
+name: Windows beta build
 on:
   push:
     branches: [main]
-    paths: ['Cargo.toml', '.github/workflows/release.yml']
+    paths: [Cargo.toml, .github/workflows/release.yml]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Create a GitHub release after testing'
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
@@ -11,26 +16,52 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Build and publish
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test and build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
+          if (!(Select-String -Path src/update.ps1 -SimpleMatch "'$version'")) { throw 'Version mismatch' }
+          Push-Location studio-ui
+          npm ci
+          npm run build
+          npm test
+          Pop-Location
+          Push-Location streamdeck
+          npm ci
+          npm run build
+          node --test test.cjs
+          Pop-Location
+          cargo test --locked
+          cargo build --locked --release
+          Copy-Item target/release/XXII-ARGB.exe .
+          $name = "XXII-ARGB-v$version-Win64.zip"
+          Compress-Archive -Path XXII-ARGB.exe,iCUESDK.x64_2019.dll,WebView2Loader.dll,README.txt,DEVICE-EDITOR.txt,ROADMAP.md,NOTICES.txt,Preview.cmd,Classic.cmd,com.xxii.argb.streamDeckPlugin -DestinationPath $name
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
+          if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
+          & $compiler installer.nsi
+          "TAG=v$version" >> $env:GITHUB_ENV
+          "ZIP=$name" >> $env:GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-x64
+          path: |
+            XXII-ARGB-*-Win64.zip
+            XXII-ARGB-*-Setup.exe
+      - name: Publish when requested
+        if: inputs.publish || (github.event_name == 'push' && contains(github.event.head_commit.message, '[publish]'))
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = (cargo metadata --no-deps --format-version 1 | ConvertFrom-Json).packages[0].version
-          $tag = "v$version"
-          if (!(Select-String -Path src/update.ps1 -SimpleMatch "[version]'$version'")) { throw 'Version mismatch' }
-          cargo test
-          if ($LASTEXITCODE) { throw 'Tests failed' }
-          cargo build --release
-          if ($LASTEXITCODE) { throw 'Build failed' }
-          Invoke-WebRequest https://github.com/CorsairOfficial/cue-sdk/releases/download/v4.0.84/iCUESDK_4.0.84.zip -OutFile sdk.zip
-          if ((Get-FileHash sdk.zip).Hash -ne 'eb4414cf505145f3e507dc839ad587bf7ca684d64be3d9a834f416a136736d5d') { throw 'Unexpected SDK archive' }
-          Expand-Archive sdk.zip vendor
-          $name = "XXII-ARGB-$tag-Win64.zip"
-          Compress-Archive -Path target/release/XXII-ARGB.exe,vendor/iCUESDK/redist/x64/iCUESDK.x64_2019.dll,README.txt -DestinationPath $name
-          gh release create $tag $name --target $env:GITHUB_SHA --title "XXII ARGB Studio $tag" --notes "Windows x64. Extract the ZIP and run XXII-ARGB.exe. See README.txt for setup and changes."
+          $extra = @()
+          if ($env:TAG.Contains('-')) { $extra += '--prerelease' }
+          gh release create $env:TAG $env:ZIP "XXII-ARGB-$env:TAG-Setup.exe" com.xxii.argb.streamDeckPlugin --target $env:GITHUB_SHA --title "XXII ARGB Studio $env:TAG" --notes-file RELEASE.md @extra
           if ($LASTEXITCODE) { throw 'Publish failed' }
-          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/latest" | ConvertFrom-Json
-          $asset = $release.assets | Where-Object name -eq $name
-          if ($release.tag_name -ne $tag -or $asset.digest -ne ("sha256:" + (Get-FileHash $name).Hash)) { throw 'Latest release verification failed' }
-          Write-Host "Verified $($asset.browser_download_url)"
+          $release = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$env:TAG" | ConvertFrom-Json
+          $asset = $release.assets | Where-Object name -eq $env:ZIP
+          if ($asset.digest -ne ("sha256:" + (Get-FileHash $env:ZIP).Hash)) { throw 'Release verification failed' }

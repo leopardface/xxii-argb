@@ -1,0 +1,9 @@
+Beta 14 low disk activity (Studio mode)
+Build with Build.cmd on Windows. Close old XXII-ARGB before replacing it.
+Reinstall com.xxii.argb.streamDeckPlugin; old plugin uses incompatible file IPC.
+Studio now uses loopback HTTP on 127.0.0.1:18766 for Stream Deck state and commands.
+No heartbeat, command directory polling or deck status file writes in Studio.
+Hardware status logging is opt-in via XXII_ARGB_DEBUG environment variable.
+Unchanged project saves are skipped. WebView2 flags are retained to preserve effects.
+Classic mode retains legacy file IPC and is not compatible with the new plugin.
+Plugin syntax checked; Windows Rust build and hardware testing not performed.

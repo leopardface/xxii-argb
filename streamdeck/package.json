@@ -1,0 +1,1 @@
+{"name":"xxii-argb-streamdeck","private":true,"scripts":{"build":"node build.cjs"},"dependencies":{"esbuild":"^0.25.0","ws":"^8.23.4"}}

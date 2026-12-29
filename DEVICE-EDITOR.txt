@@ -1,0 +1,19 @@
+XXII ARGB Studio 0.9.0 beta 13
+
+Right-click a component in Layout and select Edit type / split LEDs.
+For six equal fans on a 54 LED output, set Fans to 6. Confirm 9 LEDs per fan.
+Choose Split into fans, Test each row and Apply. The split replaces the draft.
+When a count does not divide evenly, the remaining addresses stay unused.
+
+For mixed devices change the first count, click Add device, then choose a type
+and count for each row in wiring order. Choose Manual addresses to leave gaps.
+Only separately addressable LEDs can show independent colours. A splitter
+that mirrors the same data to every fan will continue to mirror that data.
+
+Editing an assigned component opens the whole output. Live testing temporarily
+dims other outputs to black. Cancel restores the original mapping. Apply
+rebuilds sequential addresses, clearing individual address overrides.
+Changing type or count also resets custom LED positions on the changed part.
+After a split, output-specific layers follow the full chain. Check other
+per-LED selections and Stream Deck device numbering after changing the layout.
+Use Ctrl+Z to undo. Use Settings to back up the workspace before major edits.

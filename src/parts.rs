@@ -63,8 +63,8 @@ pub fn decode(line: &str) -> Option<(String, Vec<Part>)> {
         if k >= KINDS.len()
             || !(1..=65536).contains(&n)
             || r > 3
-            || x > 754
-            || y > 550
+            || x > 1885
+            || y > 1141
             || parts.len() >= 64
         {
             return None;
@@ -130,6 +130,9 @@ impl Map {
         v: usize,
         j: usize,
     ) -> [u8; 3] {
+        if let Some(rgb) = drivers::pixel(&self.key, i) {
+            return rgb;
+        }
         if let Some(m) = mask {
             return m.color(v, j, i);
         }
