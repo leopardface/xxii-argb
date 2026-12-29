@@ -616,6 +616,7 @@ pub struct Hub {
     pub quit: bool,
     pub frame: Option<Pixels>,
     pub fps: u64,
+    pub rates: [u64; 3],
     pub latency: [Option<f64>; 3],
     pub extended: bool,
     pub usb_only: bool,
@@ -846,7 +847,15 @@ pub fn worker(index: usize, hub: Shared, clock: Instant) -> thread::JoinHandle<(
                 h.latency[index] = live.as_ref().map(|_| start.elapsed().as_secs_f64() * 1000.);
                 h.status[index] = outcome;
             }
-            let fps = hub.lock().unwrap().fps;
+            let fps = {
+                let h = hub.lock().unwrap();
+                let rate = h.rates[index];
+                if rate == 0 {
+                    h.fps
+                } else {
+                    rate.min(h.fps)
+                }
+            };
             thread::sleep(
                 Duration::from_millis(if fps > 0 && live.is_some() {
                     1000 / fps.clamp(5, 60)

@@ -40,7 +40,7 @@ jobs:
           cargo build --locked --release
           Copy-Item target/release/XXII-ARGB.exe .
           $name = "XXII-ARGB-v$version-Win64.zip"
-          Compress-Archive -Path XXII-ARGB.exe,iCUESDK.x64_2019.dll,WebView2Loader.dll,README.txt,DEVICE-EDITOR.txt,ROADMAP.md,NOTICES.txt,Preview.cmd,Classic.cmd,com.xxii.argb.streamDeckPlugin -DestinationPath $name
+          Compress-Archive -Path XXII-ARGB.exe,iCUESDK.x64_2019.dll,WebView2Loader.dll,CREATIVE.txt,Integrations,README.txt,DEVICE-EDITOR.txt,ROADMAP.md,NOTICES.txt,Preview.cmd,Classic.cmd,com.xxii.argb.streamDeckPlugin -DestinationPath $name
           $compiler = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe'
           if (!(Test-Path $compiler)) { choco install nsis -y --no-progress }
           & $compiler installer.nsi

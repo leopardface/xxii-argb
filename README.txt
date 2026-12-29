@@ -1,4 +1,4 @@
-XXII ARGB Studio   |   0.10.0 beta 2   |   Windows 10/11 x64
+XXII ARGB Studio   |   0.11.0 beta 1   |   Windows 10/11 x64
 
 SECURITY NOTICE
 Defender flagged an earlier beta executable on a test PC. That alert is unresolved.
@@ -7,6 +7,7 @@ Microsoft. Keep any flagged items quarantined. Do not bypass warnings or
 add exclusions. Wait for review of the alert before running a build.
 
 START HERE
+See CREATIVE.txt for low disk settings, calibration, media and local events.
 Install with Setup or extract the entire portable ZIP to a new folder. Run
 XXII-ARGB.exe. Keep both DLLs beside it. Use a normal Windows account. The
 editor uses the Microsoft Edge WebView2 Runtime. If it is missing, install
@@ -31,7 +32,7 @@ starts closed. It stays open as you switch layers during the session.
 
 The first eight entries in ARGB showcase are new. Try Solar Flare with
 the pump placed in your 3D layout, or Liquid Neon on a set of fans.
-Studio groups 66 effects into eight categories. Existing Stream Deck
+Studio groups 78 effects into nine categories. Existing Stream Deck
 numbers are unchanged. Use Studio > Stream Deck for the exact number of an effect.
 
 BETA 12 FEATURES

@@ -11,7 +11,7 @@ const js = require("esbuild").buildSync({
   target: "chrome110",
 }).outputFiles[0].text;
 const html =
-  '<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>XXII ARGB Studio</title><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'wasm-unsafe-eval\' \'unsafe-inline\'; img-src blob: data:; connect-src \'none\'"><style>' +
+  '<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width, initial-scale=1"><title>XXII ARGB Studio</title><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; script-src \'wasm-unsafe-eval\' \'unsafe-inline\'; media-src blob:; img-src blob: data:; connect-src \'none\'"><style>' +
   fs.readFileSync("style.css", "utf8").replace("xxii-144.png", icon) +
   "</style><body><script>" +
   js.replace(/<\/script/gi, "<\\/script") +

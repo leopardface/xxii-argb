@@ -1,3 +1,5 @@
+import {ops,events,timed,flags,prepare,calibrate,limit,keyValue} from "./creative.js";
+import {sampleMedia} from "./media.js";
 import {detectBass} from "./motion.js";
 import { hasFade } from "./envelope.js";
 import { categories, compileMap, validMaps } from "./ramp.js";
@@ -288,6 +290,7 @@ function persist() {
   saveTimer = setTimeout(() => send("save", S), 45);
 }
 const hz = () => S.settings.fps;
+let walk=null,estimate=0;
 let autoGaming=false, latestStats=null;
 let hostVisible = true, previewDirty = true, lastPreview = -Infinity;
 const previewVisible = () => hostVisible && !document.hidden;
@@ -316,10 +319,7 @@ function config(scan = false) {
       .layers.filter((l) => l.on)
       .map((l) => l.mode),
     s = S.settings;
-  const audio = (a.includes(34)||a.includes(62)) && S.on,
-    input = a.includes(35) || a.includes(36),
-    temp = a.includes(37) || a.includes(38),
-    screen = a.includes(39);
+  const {audio,input,temp,screen,battery}=flags(S.on?profile().layers:[]);
   const v = {
     ...s,
     fps: hz(),
@@ -329,7 +329,7 @@ function config(scan = false) {
     input,
     temp,
     screen,
-    sensors: audio || input || temp || screen,
+    battery,sensors: audio || input || temp || screen || battery,
   };
   let key = JSON.stringify(v);
   if (scan || key !== sent) {
@@ -403,10 +403,10 @@ function boundFrame() {
       continue;
     }
     seen.add(k);
-    (out[o.key] ??= Array(o.n).fill(0))[j] = parseInt(
+    (out[o.key] ??= Array(o.n).fill(0))[j] = calibrate(d,parseInt(
       (lit.get(p.key) || "#000000").slice(1),
       16,
-    );
+    ));
   }
   // Expand a visible segment across spare SDK cells. Explicit mappings win.
   for (let p of pos)
@@ -423,6 +423,7 @@ function boundFrame() {
   // Never leave a stale frame on an assigned output with conflicting addresses.
   for (const o of hw.outputs)
     if (invalid.has(o.key)) out[o.key] = Array(o.n).fill(0);
+  estimate=limit(out,S.settings.watts);
   return { out, conflicts, invalid };
 }
 let fpsAt = 0,
@@ -442,21 +443,21 @@ function tick() {
     frameRate = live ? hz() : S.settings.gaming ? 15 : 24;
   if (t - last < 0.97 / frameRate) return;
   if (
-    !dirty && !(previewDirty && previewVisible() && !$("#work").hidden) &&
-    ((!live || !S.settings.vendors.some(Boolean)) || ((!S.on || profile().layers.every(l=>!l.on||[0,30].includes(l.mode))) && !mappingPreview && !tick.pulsing && performance.now()>=pulseUntil)) &&
+    !walk && !dirty && !(previewDirty && previewVisible() && !$("#work").hidden) &&
+    ((!live || !S.settings.vendors.some(Boolean)) || ((!S.on || profile().layers.every(l=>!l.on||(!timed(l)&&[0,30].includes(l.mode)))) && !mappingPreview && !tick.pulsing && performance.now()>=pulseUntil)) &&
     !tick.test &&
     t >= testEnd &&
     performance.now() > transition + S.settings.transition + 100 &&
     (!previewVisible() ||
       $("#work").hidden ||
       !S.on ||
-      !profile().layers.some((l) => l.on && ![0, 30].includes(l.mode)))
+      !profile().layers.some((l) => l.on && (timed(l)||![0, 30].includes(l.mode))))
   )
     return;
   last = t;
   frames++;
   const ls = profile().layers.map((l) => ({
-    ...l,
+    ...l,...prepare(l,S,t,metrics),
     c1: rgb(l.a),
     c2: rgb(l.b),
     ramp: compileMap(l.colourMaps?.[l.mode]),
@@ -483,6 +484,8 @@ function tick() {
   const fade = clamp(
     (performance.now() - transition) / Math.max(1, S.settings.transition),
   );
+  const at=walk?Math.floor((performance.now()-walk.start)/500):-1;
+  if(walk&&(at>=walk.n||page!==1)){walk=null;dirty=true}
   for (let p of pos) {
     let col = compose(ls, t, p, metrics);
     if (fade < 1 && prev[p.key])
@@ -491,6 +494,7 @@ function tick() {
       if (!mask.has(p.key)) col = [0, 0, 0];
       else if (testing) col = [150, 150, 150];
     }
+    if(walk){col=p.d.id===walk.id&&p.i===at?[130,130,130]:[0,0,0];dirty=true}
     if (!S.on || !enabled(p.d)) col = [0, 0, 0];
     lit.set(
       p.key,
@@ -540,7 +544,7 @@ function tick() {
     !$("#work").hidden &&
     cw > 0 &&
     (previewDirty ||
-      (S.on && ls.some((l) => l.on && ![0, 30].includes(l.mode))) ||
+      (S.on && ls.some((l) => l.on && (timed(l)||![0, 30].includes(l.mode)))) ||
       testing ||
       tick.test ||
       fade < 1)
@@ -1830,6 +1834,7 @@ function panel() {
         : range("l.density", "Pattern scale", l.density, 400, 10),
       row(btn("copy", "Copy lighting"), btn("paste", "Paste")),
     );
+    content+=creativeTools(l);
     if (S.presets.length)
       content += sect(
         h("Saved presets"),
@@ -1934,6 +1939,11 @@ function panel() {
         ),
         toggle("d.reverse", "Reverse wiring", d.reverse),
         btn("split", "Configure device / split LEDs"),
+        h("Calibration"),
+        field("Channel order",pick("d.order",["RGB","RBG","GRB","GBR","BRG","BGR"].map(k=>[k,k]),d.order||"RGB")),
+        ...["red","green","blue"].map(k=>range("d."+k,k.toUpperCase(),d[k]??100)),
+        btn("walk","Walk LEDs in order","Focus"),
+        note("One white LED every half second. Use LED tools to correct addresses. Press again to stop."),
         note(
           out
             ? "Physical indices start at 1. Duplicate addresses pause output."
@@ -2351,8 +2361,12 @@ function pagesUI() {
           : toggle("s.live", "Live output", live),
         toggle("s.gaming", "Gaming mode", s.gaming),
         toggle("s.autoGaming","Automatic gaming optimisation",s.autoGaming!==false),
+        toggle("s.events","Local event lighting",s.events),
+        note("Uses the optional event adapters in Integrations. Select an Event node on a layer to display an input."),
         note("RTSS or a linked foreground game limits preview to 15 FPS. LED speed is unchanged."),
         toggle("s.headless","Unload editor when minimised",s.headless!==false),
+        toggle("s.separate","Separate background rendering process",s.separate),
+        note("Optional. Uses anonymous pipes and exits when Studio reopens. Leave off for lowest process overhead."),
         note("Lighting and Stream Deck stay active. Save edits before minimising. Reopening resets undo history."),
         field("Preview FPS", pick("s.previewFps", [[15,"15 FPS"],[30,"30 FPS"],[60,"60 FPS"]], s.previewFps || 30)),
         toggle("s.disableGpu", "Disable GPU acceleration (restart required)", s.disableGpu),
@@ -2368,6 +2382,16 @@ function pagesUI() {
         range("s.fps", "Normal lighting refresh", s.fps, 60, 5, " FPS"),
         toggle("s.retry", "Reconnect on failure", s.retry),
         btn("folder", "Open settings and logs"),
+      ),
+      card(
+        h("Controller limits"),
+        ...[["razerHz","Razer"],["auraHz","Aura"],["cueHz","Corsair"]].map(([k,v])=>field(v+" refresh",pick("s."+k,[[0,"Follow lighting rate"],...[5,10,15,20,30,45,60].map(n=>[n,n+" FPS"])],s[k]||0))),
+        range("s.cpuBudget","Background work budget",s.cpuBudget??100,100,5),
+        note("Limits time spent rendering on the background thread. Lower values can reduce FPS."),
+        range("s.watts","Estimated power cap",s.watts||0,150,0," W"),
+        note("Zero disables limiting. Estimate uses 0.3 W per full white LED. Check the controller rating separately."),
+        btn("benchmark","Run lighting benchmark"),
+        note("Health · "+hw.status.map((v,i)=>["Razer","Aura","iCUE"][i]+" "+(v[0]?"connected":"offline")).join(" · ")),
       ),
       card(
         h("Canvas"),
@@ -2415,7 +2439,7 @@ function pagesUI() {
         ),
         toggle("s.updates", "Check at startup", s.updates),
         btn("update", "Check for updates"),
-        "<small>XXII ARGB Studio · 0.10.0 beta 2</small>",
+        "<small>XXII ARGB Studio · 0.11.0 beta 1</small>",
       ),
     );
   $(".scroll").innerHTML = '<div class="content">' + html + "</div>";
@@ -3078,6 +3102,70 @@ function ungroup(ds) {
 function selectedGroup() {
   return groupOf(one() || {});
 }
+let galleryTimer;
+function creativeTools(l){
+ const g=S.folders?.[l.folder],keys=l.keys||[],nodes=l.nodes||[];
+ return sect(
+ row(h("Creative Studio"),gap,btn("gallery","Browse"),btn("shuffle","Randomise")),
+ toggle("l.soft","Smooth black transparency",l.soft),
+ field("Layer folder",pick("l.folder",[["","No folder"],...Object.entries(S.folders||{}).map(([k,v])=>[k,v.name])],l.folder||"")),
+ btn("folderNew","New folder","Plus"),
+ g?sect(toggle("folder.on","Folder enabled",g.on),range("folder.brightness","Folder brightness",g.brightness),range("folder.opacity","Folder opacity",g.opacity),btn("folderRemove","Dissolve folder")):"",
+ h("Timeline"),note("Opacity over one repeating loop. Click the graph to place a keyframe."),
+ '<svg class="curve" viewBox="0 0 300 110" preserveAspectRatio="none"><polyline fill="none" stroke="#fc4668" stroke-width="2" points="'+Array.from({length:101},(_,i)=>[i*3,105-keyValue(l,i/100*(l.period||5))*100].join(",")).join(" ")+'"/>'+keys.map(([x,y])=>'<circle fill="white" cx="'+x*3+'" cy="'+(105-y)+'" r="4"/>').join("")+'</svg>',
+ row(field("Loop seconds",inp("l.period",l.period||5,"number",'min="0.2" max="300" step="0.2"')),field("Transition",pick("l.ease",["Linear","Smooth","Hold"].map(x=>[x,x]),l.ease||"Linear"))),
+ ...keys.map(([x,y],i)=>row('<small>'+x+'% of loop · '+y+'% opacity</small>',gap,btn("delKey:"+i,"","Trash2"))),
+ h("Effect nodes"),note("Source → modifiers → LEDs. Move nodes to change processing order."),
+ ...nodes.map((n,i)=>'<div class="node">'+row(h(n.op),gap,btn("nodeUp:"+i,"","ChevronUp"),btn("nodeDown:"+i,"","ChevronDown"),btn("nodeDel:"+i,"","Trash2"))+range("mix."+i,"Mix",n.amount)+(n.op==="Event"?field("Source",pick("event."+i,events.map(x=>[x,x]),n.source)):"")+"</div>"),
+ row('<select id="nextNode">'+opts(ops.map(k=>[k,k]),"Pulse")+'</select>',btn("nodeNew","Add","Plus")),
+ h("Media mapping"),note("Drop a picture, GIF or MP4 here. Up to 120 low-resolution frames are stored with your project."),
+ '<label class="fileDrop">Choose media<input type="file" id="creativeFile" accept="image/*,video/mp4,video/webm"></label>',
+ l.media?row('<small class="clip">'+esc(l.media.name)+' · '+l.media.frames.length+' frames</small>',btn("mediaClear","Remove")):"",
+ toggle("l.rpmSync","Sync speed to fan RPM",l.rpmSync)
+ );
+}
+function openGallery(){
+ modal("Live effect browser",'<div class="gallery">'+names.map((n,i)=>'<button type="button" data-gallery="'+i+'"><canvas width="100" height="28"></canvas>'+esc(n)+'</button>').join("")+"</div>","Close",()=>{});
+ const box=dialog.querySelector(".gallery"),items=[...box.children];
+ function paint(){
+ if(!dialog.open||!box.isConnected||!previewVisible())return;
+ let t=performance.now()/1000;
+ for(let i=0;i<items.length;i++){
+ let el=items[i],bounds=el.getBoundingClientRect();if(bounds.bottom<0||bounds.top>innerHeight)continue;
+ const c=el.firstChild.getContext("2d"),a=layer(i);a.c1=rgb(a.a);a.c2=rgb(a.b);
+ for(let j=0;j<25;j++){
+ let p=pos[Math.floor(j*pos.length/25)]||{local:j/25,x:j/25,y:0.5,z:0};
+ let color=i===34?[20,200*Math.abs(Math.sin(t+j)),150]:compose([a],t,p,{...metrics,keyT:t-t%1,mouseT:t-t%1,temp:{cpu:60,gpu:55},screen:[255,45,85]});
+ c.fillStyle="rgb("+color.join(",")+")";c.fillRect(j*4,0,4,28);
+ }
+ }}
+ box.onclick=e=>{const el=e.target.closest("[data-gallery]");if(el){dialog.close();before();let l=layerNow();l.mode=+el.dataset.gallery;l.name=names[l.mode];refresh()}};
+ paint();galleryTimer=setInterval(paint,125);dialog.addEventListener("close",()=>clearInterval(galleryTimer),{once:true})
+}
+async function importCreative(file){
+ const l=layerNow();if(!l||!file)return;
+ try{
+ const media=await sampleMedia(file);
+ if(snapshot().length+JSON.stringify(media).length>3500000)throw Error("Media budget reached. Remove a clip first.");
+ before();l.media=media;refresh();toast("Mapped "+media.frames.length+" frames");
+ }catch(e){toast(e.message)}
+}
+document.addEventListener("dragover",e=>{if(page===2&&e.dataTransfer.types.includes("Files"))e.preventDefault()});
+document.addEventListener("drop",e=>{if(page===2&&e.dataTransfer.files.length){e.preventDefault();importCreative(e.dataTransfer.files[0])}});
+document.addEventListener("click",e=>{
+ const graph=e.target.closest(".curve");if(!graph)return;
+ const r=graph.getBoundingClientRect(),x=Math.round(clamp((e.clientX-r.left)/r.width)*100),y=Math.round(clamp((105-110*(e.clientY-r.top)/r.height)/100)*100);
+ before();let l=layerNow();l.keys=[...(l.keys||[]).filter(p=>p[0]!==x),[x,y]].sort((a,b)=>a[0]-b[0]);refresh()
+});
+function benchmark(){
+ const ls=profile().layers.map(l=>({...l,c1:rgb(l.a),c2:rgb(l.b),mask:l.target?new Set(l.target):null}));
+ const start=performance.now();let loops=0;
+ do{for(const p of pos)compose(ls,loops/30,p,metrics);loops++}while(performance.now()-start<120);
+ const ms=(performance.now()-start)/loops;
+ const rate=Math.max(5,Math.min(60,Math.floor(120/Math.max(ms,0.1))));
+ modal("Lighting benchmark",note(pos.length+" positions · "+ms.toFixed(2)+" ms per sampled frame. Suggested LED limit "+rate+" FPS. This estimate excludes driver and preview rendering."),"Apply",()=>{before();S.settings.fps=rate;S.settings.previewFps=rate>=30?30:15;S.settings.cpuBudget=15;refresh()})
+}
+
 function act(action) {
   if (action === "cycleprofile") return command(action);
   if (action === "alltoggle") return switchPower(action);
@@ -3090,6 +3178,27 @@ function act(action) {
     s = S.settings,
     ds = selected(),
     d = one();
+  if(a==="gallery")return openGallery();
+  if(a==="benchmark")return benchmark();
+  if(a==="walk"){
+    if(!d||walk){walk=null;dirty=true;return}
+    walk={id:d.id,start:performance.now(),n:cache.get(d.id).length};dirty=true;return
+  }
+  if(a==="folderNew")return ask("New layer folder","Folder",name=>{l.folder=id();(S.folders??={})[l.folder]={name,on:true,brightness:100,opacity:100}});
+  if(["nodeNew","nodeUp","nodeDown","nodeDel","mediaClear","folderRemove","delKey","shuffle"].includes(a)){
+    before();
+    if(a==="shuffle"){l.mode=Math.floor(Math.random()*names.length);l.speed=10+Math.floor(Math.random()*81);l.name=names[l.mode];l.a="#"+Math.floor(Math.random()*16777216).toString(16).padStart(6,"0");delete l.media}
+    if(a==="delKey")l.keys.splice(i,1);
+    if(a==="mediaClear")delete l.media;
+    if(a==="folderRemove"){let k=l.folder;delete S.folders[k];for(let p of S.profiles)for(let v of p.layers)if(v.folder===k)delete v.folder}
+    if(a.startsWith("node")){
+      const ns=l.nodes??=[];
+      if(a==="nodeNew"&&ns.length<16)ns.push({op:$("#nextNode").value,amount:100,source:"FiveM"});
+      else if(a==="nodeDel")ns.splice(i,1);
+      else if(a!=="nodeNew"){const j=clamp(i+(a==="nodeUp"?-1:1),0,ns.length-1);[ns[i],ns[j]]=[ns[j],ns[i]]}
+    }
+    return refresh()
+  }
   if(a==="route"||a==="clearRoute"){
     before(); const id=S.devices[i]?.id, path=l.path||[];
     l.path=a==="clearRoute"?[]:path.includes(id)?path.filter(x=>x!==id):[...path,id];
@@ -3760,7 +3869,8 @@ document.addEventListener("input", (e) => {
   }
   let [a, b] = k.split("."),
     v = el.type === "color" ? el.value : +el.value;
-  (a === "l" ? layerNow() : S.settings)[b] = v;
+  if(a==="mix")layerNow().nodes[+b].amount=v;
+  else (a==="folder"?S.folders[layerNow().folder]:a==="d"?one():a === "l" ? layerNow() : S.settings)[b] = v;
   if (el.type === "range") {
     let out = el.parentNode.querySelector("[data-u]");
     out.textContent = v + out.dataset.u;
@@ -3771,6 +3881,7 @@ document.addEventListener("input", (e) => {
 document.addEventListener("change", (e) => {
   let el = e.target,
     k = el.dataset.k;
+  if(el.id==="creativeFile")return importCreative(el.files[0]);
   if (!k) return;
   let [a, b] = k.split("."),
     v =
@@ -3783,6 +3894,10 @@ document.addEventListener("change", (e) => {
     l = layerNow(),
     s = S.settings;
   if (!el.dataset.changing) before();
+  if(a==="folder"&&el.type!=="range")S.folders[l.folder][b]=v;
+  if(a==="event")l.nodes[+b].source=v;
+  if(a==="l"&&b==="period")v=clamp(v,0.2,300);
+  if(a==="s"&&["cueHz","auraHz","razerHz"].includes(b))v=+v;
   if (a === "centre") {
     if (el.value === "" || !Number.isFinite(v)) return panel();
     const centre = [...layerCentre(l)];
@@ -3846,7 +3961,7 @@ document.addEventListener("change", (e) => {
     }
   }
   if (a === "exe") S.profiles[b].exe = v.trim().toLowerCase();
-  if (a === "d" && d) {
+  if (a === "d" && d && el.type!=="range") {
     if (["x", "y", "z", "rx", "ry", "rz"].includes(b))
       transform(b, clamp(v, -3000, 3000));
     else if (["w", "h"].includes(b)) d[b] = clamp(v, 10, 1600);
@@ -4243,7 +4358,7 @@ function command(c) {
 function renderStats(){
  const el=$("#stats"), d=latestStats;
  if(!el||!d)return;
- const rows=[["CPU",d.cpu,"%"],["GPU",d.gpu,"%"],["RAM",d.ram,"%"],["Lighting",fpsLast," FPS"],["Razer",d.ms[0]," ms"],["ASUS",d.ms[1]," ms"],["Corsair",d.ms[2]," ms"]];
+ const rows=[["CPU",d.cpu,"%"],["GPU",d.gpu,"%"],["RAM",d.ram,"%"],["Lighting",fpsLast," FPS"],["Est. before limit",estimate," W"],["Razer",d.ms[0]," ms"],["ASUS",d.ms[1]," ms"],["Corsair",d.ms[2]," ms"]];
  el.innerHTML=rows.map(([k,n,u])=>'<div class="row"><strong>'+k+'</strong>'+gap+'<span>'+(n==null?"—":Number(n).toFixed(1)+u)+'</span></div>').join("")+note(autoGaming?"Game detected · reduced preview":"Normal preview budget");
 }
 window.receive = (v) => {
@@ -4347,6 +4462,7 @@ window.receive = (v) => {
     saveMsg = v.saved ? "Saved" : "Save failed";
     footer();
   }
+  if(v.signal){(metrics.events??={})[v.signal.source]={...v.signal,at:performance.now()/1000};dirty=true}
   if (v.metrics) {
     Object.assign(metrics, v.metrics);
     metrics.received = performance.now() / 1000;

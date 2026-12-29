@@ -351,9 +351,13 @@ fn port_frames(pixels: &[[[u8; 3]; 80]; 6], lengths: [usize; 6]) -> Vec<[u8; 321
 mod tests {
     #[test]
     fn firefly_paths_are_case_insensitive_and_deduplicated() {
-        let paths = "HID#VID_1532&PID_0C04&MI_00\0hid#vid_1532&pid_0c04&mi_01\0HID#VID_0001&PID_0C00";
+        let paths =
+            "HID#VID_1532&PID_0C04&MI_00\0hid#vid_1532&pid_0c04&mi_01\0HID#VID_0001&PID_0C00";
         assert_eq!(super::model_names(paths), vec!["Razer Firefly V2"]);
-        assert_eq!(super::model_names("HID#VID_1532&PID_0C00"), vec!["Razer Firefly"]);
+        assert_eq!(
+            super::model_names("HID#VID_1532&PID_0C00"),
+            vec!["Razer Firefly"]
+        );
     }
 
     #[test]
@@ -399,5 +403,52 @@ mod tests {
         assert_eq!(Config::parse(&cfg.encode()), Some(cfg));
         assert!(cfg.resolve([60; 6]).is_err());
         assert_eq!(cfg.resolve([0; 6]).unwrap()[3], 66)
+    }
+}
+
+// Subscribe once instead of repeatedly enumerating all HID paths.
+#[cfg(windows)]
+pub mod changes {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static DIRTY: AtomicBool = AtomicBool::new(false);
+    type Callback = unsafe extern "system" fn(usize, usize, u32, usize, u32) -> u32;
+    #[link(name = "cfgmgr32")]
+    extern "system" {
+        fn CM_Register_Notification(
+            filter: *const u32,
+            ctx: usize,
+            cb: Callback,
+            handle: *mut usize,
+        ) -> u32;
+        fn CM_Unregister_Notification(handle: usize) -> u32;
+    }
+    unsafe extern "system" fn event(_: usize, _: usize, _: u32, _: usize, _: u32) -> u32 {
+        DIRTY.store(true, Ordering::Release);
+        0
+    }
+    pub struct Watch(usize);
+    impl Watch {
+        pub fn start() -> Option<Self> {
+            unsafe {
+                // CM_NOTIFY_FILTER has a 16-byte header and WCHAR[200] union.
+                let mut filter = [0u32; 104];
+                filter[0] = 416;
+                let mut guid = [0; 4];
+                super::HidD_GetHidGuid(&mut guid);
+                filter[4..8].copy_from_slice(&guid);
+                let mut h = 0;
+                (CM_Register_Notification(filter.as_ptr(), 0, event, &mut h) == 0).then(|| Self(h))
+            }
+        }
+        pub fn dirty(&self) -> bool {
+            DIRTY.swap(false, Ordering::AcqRel)
+        }
+    }
+    impl Drop for Watch {
+        fn drop(&mut self) {
+            unsafe {
+                CM_Unregister_Notification(self.0);
+            }
+        }
     }
 }

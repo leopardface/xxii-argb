@@ -1,0 +1,63 @@
+XXII ARGB Studio 0.11.0 beta 1  |  Creative tools and low disk use
+
+Read the security notice in README.txt first. This beta is unsigned.
+
+LOWEST BACKGROUND ACTIVITY
+Enable Settings > Unload editor when minimised, then minimise Studio to the tray.
+Leave Separate background rendering process off for the smallest process count.
+If enabled, the worker runs under your account until the editor reopens.
+Reopening resets undo history and may restart animation phases. Stream Deck
+continues using the local connection. No file polling is needed for Deck commands.
+
+The editor batches changes for 1.5 seconds and skips identical project saves.
+The previous project is backed up on the first actual change of a session.
+WebView disk caches are restricted. Media frames and repeat caches run from
+memory. Imported media samples are stored as part of the saved project.
+USB notifications trigger discovery with timed fallback if registration fails.
+For minimum activity use a static colour and disable unused inputs and adapters.
+Windows, WebView2, drivers, updates and deliberate edits can still use disk.
+To check idle activity, open Resource Monitor > Disk and inspect the process,
+path and read/write rates after minimising for a minute. Compare with the
+editor open using the same profile.
+
+Settings > Controller limits controls refresh by vendor. Reduce the background
+work budget to trade animation speed for lower render work. The benchmark
+samples rendering and excludes USB latency. The estimated power cap assumes
+0.3 W per full-white LED. It cannot enforce electrical safety limits.
+
+EDITOR
+Try a base colour under a moving effect. Use transparent black for gaps.
+Group layers in folders. Choose an effect from the live browser or randomise.
+In Timeline click the graph to set repeating opacity keys. Use linear, smooth
+or hold transitions. Nodes run in list order. Reorder them to change the result.
+Screen uses a coarse desktop colour grid. Battery uses system power status.
+RPM needs sensor data from LibreHardwareMonitor. Use the media picker for an
+image, GIF or short video. Mapping samples 24 x 16 colours, up to 120 frames
+at 10 fps for video. Decoding depends on browser codec support.
+Under Calibration choose Walk LEDs in order, then correct wiring manually
+in LED tools. Adjust channel order and red, green and blue levels per device.
+
+OPTIONAL LOCAL EVENTS
+Enable Local event lighting in Settings. Add an Event node to a layer and
+select its source. Only run the corresponding adapter when needed.
+Signals use 127.0.0.1 port 18766. No remote access or sharing is required.
+These experimental adapters need testing with the Windows apps installed.
+
+From Windows PowerShell in the Integrations folder, choose the command you need.
+Stop the watcher with Ctrl+C. Follow Windows script policies.
+  .\LocalEvents.ps1 -ClipsFolder "D:\Clips"
+  .\LocalEvents.ps1 -Spotify
+  .\LocalEvents.ps1 -Notifications
+  .\DiscordStatus.ps1
+Use your Galaxy Clips output folder. Spotify needs active Windows media session
+artwork. Windows notification access may be unavailable for unpackaged scripts.
+Discord samples selected pixels on visible icons. Moving or hiding the window
+can cause false readings. Recalibrate after changing display scale or layout.
+For OBS, configure Python in Tools > Scripts and add xxii_obs.py for recording
+and streaming colours. For your FiveM server copy xxii_lights into resources
+and add "ensure xxii_lights" to server.cfg. Keep the folder name unchanged.
+The client sends health, damage, siren and vehicle RPM colours to local Studio.
+
+Background rendering uses Rust plus embedded QuickJS for several existing
+effects and layer combinations. The optional worker is tied to Studio and
+does not install a system service.

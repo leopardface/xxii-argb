@@ -1,5 +1,9 @@
 #![windows_subsystem = "windows"]
 #[cfg(any(windows,test))]
+mod classic_fx;
+#[cfg(windows)]
+mod worker;
+#[cfg(any(windows,test))]
 mod native_frame;
 #[cfg(any(windows,test))]
 mod motion;
@@ -33,6 +37,7 @@ mod tray_settings;
 mod ui;
 #[cfg(windows)]
 fn main() {
+    #[cfg(windows)] if std::env::args().nth(1).as_deref()==Some("--render-worker"){return worker::serve()}
     // Keep two copies of Studio from fighting for the same lighting endpoints.
     #[link(name = "kernel32")]
     extern "system" {

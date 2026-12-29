@@ -24,8 +24,8 @@ function effect(i) {
   let l = layer(i);
   return { ...l, c1: rgb(l.a), c2: rgb(l.b) };
 }
-test("66 effects produce finite RGB across the scene", () => {
-  assert.equal(names.length, 66);
+test("78 effects produce finite RGB across the scene", () => {
+  assert.equal(names.length, 78);
   names.forEach((name, i) => {
     for (let t of [0, 1.17, 6532.6])
       for (let x of [-3, 0.5, 4]) {
@@ -562,7 +562,7 @@ test("Gradient modes and map constraints", () => {
   assert.deepEqual(sample(compileMap(m), 0.17), [0, 255, 0]);
   m.blend = "smooth";
   assert.ok(sample(compileMap(m), 0.05)[1] < 63);
-  assert.ok(!validMaps({ 66: m }));
+  assert.ok(!validMaps({ 78: m }));
   for (const invalid of [
     [],
     [[0, "red"]],
@@ -683,8 +683,27 @@ test("pulse reveals the base at blackout and covers it again at peak", () => {
 });
 import {layerBand} from "./colour-editor.js";
 test("the editor resolves swatches for all spatial presets",()=>{
- for(let id=56;id<66;id++){
+ for(let id=56;id<78;id++){
    const colours=layerBand(effect(id),id);
    assert.ok(colours.length>=2 && colours.every(c=>/^#[a-f0-9]{6}$/i.test(c)));
  }
+});
+
+import {prepare,calibrate,limit,processPixel} from "./creative.js";
+test("folder brightness, timeline interpolation, soft black and channel order",()=>{
+ const red={...effect(0),brightness:100,c1:[255,0,0],folder:"g",period:10,keys:[[0,0],[100,100]]};
+ const v=prepare(red,{folders:{g:{opacity:50,brightness:70}}},5,{});
+ assert.equal(v.alpha,25);assert.equal(v.brightness,70);
+ const top={...effect(0),brightness:100,c1:[0,0,50],soft:true};
+ assert.deepEqual(compose([red,top],0,pt,{}),[127.5,0,25]);
+ assert.equal(calibrate({order:"GRB",red:50},0x804002),0x404002);
+ const pixels={x:[0xffffff,0xffffff]};assert.ok(Math.abs(limit(pixels,0.3)-0.6)<1e-9);
+ assert.equal(pixels.x[0],0x7f7f7f);
+});
+test("event timeout, media mapping and screen grid",()=>{
+ const event={nodes:[{op:"Event",amount:100,source:"OBS"}]},p={route:0.1,x:0,y:0},m={events:{OBS:{at:1,duration:2,level:1,rgb:[8,9,10]}}};
+ assert.deepEqual(processPixel(event,p,[0,0,0],2,m),[8,9,10]);
+ assert.deepEqual(processPixel(event,p,[1,2,3],4,m),[0,0,0]);
+ assert.deepEqual(processPixel({bitmap:"112233",brightness:100},p,[],2,m),[17,34,51]);
+ assert.deepEqual(processPixel({nodes:[{op:"Screen",amount:100}]},p,[0,0,0],2,{grid:[[1,2,3]]}),[1,2,3])
 });

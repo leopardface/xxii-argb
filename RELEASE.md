@@ -1,10 +1,9 @@
-Use beta 2 or newer. Beta 1 had an editor palette error when selecting spatial effects.
+XXII ARGB Studio 0.11.0 beta 1
 
-XXII ARGB Studio for Windows x64. Use the Setup EXE for installation, or extract the full Win64 ZIP. Close older versions first. Choose the Beta channel in Settings for prerelease updates.
+For an in-app update, select **Settings → Updates → Beta** and check for updates. The updater replaces the app and its two DLLs. Download the full Win64 ZIP for the optional Integrations folder and guide.
 
-This unsigned prerelease needs Windows and physical hardware testing. An earlier beta triggered an unresolved Defender alert. Leave flagged files quarantined.
+**Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-- Ten new effects, including Lightning Storm, Liquid Metal, Black Hole, Electric Current, Northern Lights, Particle Physics, Soundwave Impact, Meteor Shower trails, Fire and Ice, and Neon Circuit paths.
-- A Rust background host unloads the editor on minimise. The ten new effects use Rust kernels. Existing patterns and layering run in embedded QuickJS in the tray. Undo history resets on reopening.
-- Transparent black, static effect sleep, selective Aura and iCUE LED writes, a performance dashboard, and automatic preview throttling for linked games or RTSS.
-- Stream Deck 2.3.1 uses local in-memory communication. Reinstall the included plugin if upgrading from the file-based version.
+See [CREATIVE.txt](https://github.com/leopardface/xxii-argb/blob/v0.11.0-beta.1/CREATIVE.txt) for low disk settings, controller limits, calibration, optional local events, media layers and keyframes.
+
+Twelve new effects include Matrix Digital Rain, Plasma Ball, Ocean Simulation, Portal, Chain Reaction, Lava Lamp, DNA Helix, Fireworks, Equaliser Tunnel, Cyberpunk City, Heartbeat Synchronisation and Gravity Well.

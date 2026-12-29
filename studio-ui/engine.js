@@ -1,3 +1,4 @@
+import {processPixel} from "./creative.js";
 import {motionPixel} from "./motion.js";
 import { envelope } from "./envelope.js";
 import { sample } from "./ramp.js";
@@ -6,7 +7,7 @@ import { routing, eqLevel } from "./mixer.js";
 export const names =
   "Solid|Breathe|Cycle|Rainbow|Comet|Ripple|Aurora|Wildfire|Ocean|Plasma|Neon rain|Starlight|Lava|Ice cave|Sunset|Radar|Pinwheel|Heartbeat|Candy|Toxic fog|Eclipse|Vortex|Twin tails|Glacier|Galaxy Wave|Firestorm|Ice Flow|Red Pulse|Neon Circuit|Lightning|Gradient|Fan spin|Sparks|3D sphere|Audio meter|Key pulse|Mouse pulse|CPU heat|GPU heat|Screen sync|Custom wave"
     .split("|")
-    .concat(shows.map((item) => item[0]),["Lightning Storm","Liquid Metal","Black Hole","Electric Current","Northern Lights","Particle Physics","Soundwave Impact","Meteor Shower · Trails","Fire and Ice","Neon Circuit · Path"]);
+    .concat(shows.map((item) => item[0]),["Lightning Storm","Liquid Metal","Black Hole","Electric Current","Northern Lights","Particle Physics","Soundwave Impact","Meteor Shower · Trails","Fire and Ice","Neon Circuit · Path","Matrix Digital Rain","Plasma Ball","Ocean Simulation","Portal","Chain Reaction","Lava Lamp","DNA Helix","Fireworks","Equaliser Tunnel","Cyberpunk City","Heartbeat Synchronisation","Gravity Well"]);
 export const types = {
   fan: [118, 118, 22],
   pump: [94, 94, 16],
@@ -732,7 +733,9 @@ export function compose(ls, t, pt, m) {
   let result = [0, 0, 0];
   for (const l of ls) {
     if (!l.on || (l.mask && !l.mask.has(pt.key))) continue;
-    let c = fx(l, t, pt, m);
+    let c = fx(l, t*(l.rate??1), pt, m);
+    if(l.nodes?.length||l.bitmap)c=processPixel(l,pt,c,t,m);
+    const softness=l.soft?Math.min(1,Math.max(...c)/100):1;
     // Ignore only pixels that round to black in the 8-bit LED frame.
     if (l.transparentBlack !== false && c[0] < 0.5 && c[1] < 0.5 && c[2] < 0.5) continue;
     for (let j = 0; j < 3; j++) {
@@ -741,7 +744,7 @@ export function compose(ls, t, pt, m) {
       if (l.blend === "Add") b = Math.min(255, a + b);
       if (l.blend === "Multiply") b = (a * b) / 255;
       if (l.blend === "Screen") b = 255 - ((255 - a) * (255 - b)) / 255;
-      result[j] = a + ((b - a) * l.alpha) / 100;
+      result[j] = a + ((b - a) * l.alpha * softness) / 100;
     }
   }
   return result;

@@ -1,4 +1,4 @@
-XXII ARGB Studio • 0.10.0-beta.2
+XXII ARGB Studio • 0.11.0-beta.1
 This independent project uses third-party software. Product names identify compatible hardware.
 WebView2Loader.dll is the Microsoft WebView2 x64 loader from webview2-com-sys 0.38.2.
 The WebView2 Runtime is installed separately.

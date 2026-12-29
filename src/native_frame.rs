@@ -12,6 +12,10 @@ pub struct Plan {
 #[derive(Deserialize)]
 struct Layer {
     mode: i32,
+    first: Colour,
+    second: Colour,
+    black: bool,
+    radial: bool,
     speed: f64,
     alpha: f64,
     brightness: f64,
@@ -22,15 +26,26 @@ struct Layer {
 }
 impl Plan {
     pub fn animated(&self) -> bool {
-        self.layers.iter().any(|l| l.mode >= 56)
+        self.layers.iter().any(|l| !matches!(l.mode, 0 | 30))
     }
     pub fn frame(&self, t: f64, impact: Option<f64>) -> Value {
         let mut rgb = vec![[0.; 3]; self.count];
         for layer in &self.layers {
             for (out, p) in rgb.iter_mut().zip(&layer.pts) {
                 let Some([x, y, z, u]) = *p else { continue };
-                let c = if layer.mode < 56 {
+                let c = if matches!(layer.mode, 0 | 30) {
                     [x, y, z]
+                } else if layer.mode < 56 {
+                    crate::classic_fx::pixel(
+                        layer.mode,
+                        t * layer.speed,
+                        [x, y, z, u],
+                        layer.first,
+                        layer.second,
+                        layer.black,
+                        layer.radial,
+                    )
+                    .map(|n| n * layer.brightness)
                 } else if u < 0. {
                     [0.; 3]
                 } else {

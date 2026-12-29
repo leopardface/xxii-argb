@@ -8,14 +8,11 @@ Choose the Setup EXE or extract the complete Win64 ZIP. Select **Settings → Up
 
 **Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-## 0.10.0 beta 2
+## 0.11.0 beta 1
 
-- Ten spatial effects, including bass shockwaves, falling trails and a user-defined circuit. In Effects, select **Neon Circuit · Path** and click components in the order the pulse should travel.
-- The editor can unload on minimise. Rust schedules background lighting with native motion kernels and an embedded QuickJS runtime for layer logic and existing patterns. Reopening the editor resets its undo history and can restart animation phases.
-- Static effects sleep between changes. Aura and Corsair send changed LED values where supported. Razer uses full frames. Drivers periodically refresh their outputs.
-- Settings shows system CPU, GPU and memory usage, lighting FPS and controller call times. GPU telemetry depends on Windows performance counters. Automatic gaming mode uses RTSS or a matching foreground executable from a profile. It limits preview rendering without changing the selected LED refresh rate.
+See [CREATIVE.txt](CREATIVE.txt) for low disk settings, controller limits, calibration, optional local events, media layers and keyframes.
 
-See [the user guide](README.txt) for setup. Hardware, Windows tray restoration and GPU telemetry require testing on an actual PC.
+Twelve new effects include Matrix Digital Rain, Plasma Ball, Ocean Simulation, Portal, Chain Reaction, Lava Lamp, DNA Helix, Fireworks, Equaliser Tunnel, Cyberpunk City, Heartbeat Synchronisation and Gravity Well.
 
 ## Build
 

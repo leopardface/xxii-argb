@@ -1,5 +1,6 @@
 // Effect IDs are persisted on disk and addressed by Stream Deck. Only regroup the menu.
 export const categories = [
+  ["Creative Studio",[66,67,68,69,70,71,72,73,74,75,76,77]],
   ["Spatial effects",[56,57,58,59,60,61,62,63,64,65]],
   [
     "ARGB showcase",
@@ -22,6 +23,9 @@ export const rainbow = [
   "#ff0000",
 ];
 const autoColours = {
+66:["#003b0e","#13ff4c","#ebfff5"],67:["#7b00fd","#ff34ad","#fffaff"],68:["#001363","#0072cf","#06ffdf","#ffffff"],
+69:rainbow,70:["#1afeff","#ff0060"],71:["#370054","#e70857","#ffa902"],72:["#ff1679","#06fff6"],73:rainbow,74:rainbow,75:["#3928ff","#ff0082","#42e5ff"],76:["#ff0050","#fc3742"],77:["#4400ee","#fc32c3","#ffe9ff"],
+
   56:["#542cff","#5caaff","#ffffff"],57:["#162835","#9dabb9","#e0eeff","#ffffff"],
   58:["#6615d9","#ff4c16","#ffd09c","#880dff"],59:["#0f12ff","#00faff","#ffffff"],
   60:["#00ea90","#12ffc5","#00aaff","#974fff"],61:rainbow,62:["#ffffff","#ff127a","#6c0aff"],
@@ -85,7 +89,7 @@ export function validMaps(maps) {
       !Array.isArray(maps) &&
       Object.entries(maps).every(
         ([key, m]) =>
-          /^(?:[0-9]|[1-3][0-9]|4[0-9]|5[0-9]|6[0-5])$/.test(key) &&
+          /^(?:[0-9]|[1-3][0-9]|4[0-9]|5[0-9]|6[0-9]|7[0-7])$/.test(key) &&
           m &&
           typeof m.source === "string" &&
           /^[a-z]{1,20}$/.test(m.source) &&

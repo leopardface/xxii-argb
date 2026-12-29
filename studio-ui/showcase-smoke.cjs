@@ -20,7 +20,7 @@ const { chromium } = require("playwright"),
       state = () => p.evaluate(() => JSON.parse(localStorage.xxii));
     await p.goto(pathToFileURL(__dirname + "/index.html").href);
     await a("page:2");
-    assert.equal(await f("mode").locator("option").count(), 66);
+    assert.equal(await f("mode").locator("option").count(), 78);
     await f("mode").selectOption("41");
     await f("stagger").check();
     await f("tailLength").fill("73");

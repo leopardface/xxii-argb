@@ -94,14 +94,20 @@ unsafe fn foreground() -> Option<String> {
             .to_lowercase(),
     )
 }
-unsafe fn screen() -> [u8; 3] {
+unsafe fn screen() -> V {
+    let mut grid = Vec::with_capacity(40);
     let dc = GetDC(None);
     let mut rgb = [0u32; 3];
     let mut n = 0;
     let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-    for i in 1..5 {
-        for j in 1..4 {
-            let col = GetPixel(dc, w * i / 5, h * j / 4).0;
+    for j in 0..5 {
+        for i in 0..8 {
+            let col = GetPixel(dc, w * (2 * i + 1) / 16, h * (2 * j + 1) / 10).0;
+            grid.push(if col == u32::MAX {
+                [0u8; 3]
+            } else {
+                [col as u8, (col >> 8) as u8, (col >> 16) as u8]
+            });
             if col != u32::MAX {
                 n += 1;
                 for c in 0..3 {
@@ -111,13 +117,47 @@ unsafe fn screen() -> [u8; 3] {
         }
     }
     ReleaseDC(None, dc);
-    rgb.map(|v| (v / n.max(1)) as u8)
+    json!({"grid":grid,"avg":rgb.map(|v| (v / n.max(1)) as u8)})
 }
-fn temps() -> V {
-    let Ok(o)=command(r"WindowsPowerShell\v1.0\powershell.exe").args(["-NoProfile","-NonInteractive","-Command",r#"$ErrorActionPreference='Stop'
-$s=Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature'" -OperationTimeoutSec 4
-@{cpu=($s|? Identifier -match 'cpu'|Measure-Object Value -Maximum).Maximum;gpu=($s|? Identifier -match 'gpu'|Measure-Object Value -Maximum).Maximum}|ConvertTo-Json -Compress"#]).output() else{return V::Null};
-    serde_json::from_slice(&o.stdout).unwrap_or_default()
+fn sensors(tx: std::sync::mpsc::Receiver<()>, output: Arc<Mutex<V>>) {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::Stdio;
+    // Keep a single query host for the lifetime of an active temperature or RPM layer.
+    let Ok(mut proc)=command(r"WindowsPowerShell\v1.0\powershell.exe").args(["-NoLogo","-NoProfile","-NonInteractive","-Command",r#"
+$ErrorActionPreference='SilentlyContinue'
+while ($null -ne [Console]::ReadLine()) {
+$s=Get-CimInstance -Namespace root/LibreHardwareMonitor -ClassName Sensor -Filter "SensorType='Temperature' OR SensorType='Fan'" -OperationTimeoutSec 4
+$t=$s|Where-Object SensorType -eq Temperature
+$r=@{cpu=($t|Where-Object Identifier -match 'cpu'|Measure-Object Value -Maximum).Maximum;gpu=($t|Where-Object Identifier -match 'gpu'|Measure-Object Value -Maximum).Maximum;rpm=($s|Where-Object SensorType -eq Fan|Measure-Object Value -Maximum).Maximum}
+[Console]::WriteLine(($r|ConvertTo-Json -Compress))
+}"#]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn() else{return};
+    let mut input = proc.stdin.take().unwrap();
+    let mut stream = BufReader::new(proc.stdout.take().unwrap());
+    while tx.recv().is_ok() {
+        let mut line = String::new();
+        if input.write_all(b"go\n").is_err() || stream.read_line(&mut line).unwrap_or(0) == 0 {
+            break;
+        }
+        *output.lock().unwrap() = serde_json::from_str(&line).unwrap_or_default()
+    }
+    drop(input);
+    let _ = proc.wait();
+}
+fn battery() -> Option<u8> {
+    use windows::Win32::System::Power::*;
+    let mut value = SYSTEM_POWER_STATUS::default();
+    unsafe {
+        GetSystemPowerStatus(&mut value).ok()?;
+    }
+    (value.BatteryLifePercent <= 100).then_some(value.BatteryLifePercent)
+}
+unsafe fn cursor() -> [f64; 2] {
+    let mut p = windows::Win32::Foundation::POINT::default();
+    let _ = GetCursorPos(&mut p);
+    [
+        p.x as f64 / GetSystemMetrics(SM_CXSCREEN).max(1) as f64,
+        p.y as f64 / GetSystemMetrics(SM_CYSCREEN).max(1) as f64,
+    ]
 }
 fn configure(hub: &Shared, v: &V, offline: bool) {
     if offline {
@@ -150,6 +190,7 @@ fn configure(hub: &Shared, v: &V, offline: bool) {
     h.enabled = en;
     h.extended = ext;
     h.retry = v["retry"] == true;
+    h.rates = ["razerHz", "auraHz", "cueHz"].map(|k| v[k].as_u64().unwrap_or_default().min(60));
     h.fps = v["fps"].as_u64().unwrap_or(20).clamp(5, 60);
 }
 fn frame(hub: &Shared, v: &V) {
@@ -188,6 +229,46 @@ fn deck_server(state: Arc<Mutex<V>>, proxy: tao::event_loop::EventLoopProxy<Stri
             return;
         };
         for mut req in server.incoming_requests() {
+            // One-way light telemetry only. Never accept profiles, paths or executable commands.
+            if req.url() == "/signal" {
+                use std::io::Read;
+                let nui = req.headers().iter().any(|h| {
+                    h.field.equiv("Origin") && h.value.as_str() == "https://cfx-nui-xxii_lights"
+                });
+                let local = req.headers().iter().all(|h| !h.field.equiv("Origin"))
+                    && req
+                        .headers()
+                        .iter()
+                        .any(|h| h.field.equiv("X-XXII-Signal") && h.value.as_str() == "1");
+                let mut body = String::new();
+                let good = (local || nui)
+                    && req.method() == &tiny_http::Method::Post
+                    && req.body_length().is_some_and(|s| s <= 256)
+                    && req.as_reader().take(257).read_to_string(&mut body).is_ok()
+                    && body.len() <= 256;
+                let v: V = serde_json::from_str(&body).unwrap_or_default();
+                let source = v["source"].as_str().unwrap_or("");
+                let valid = good
+                    && [
+                        "FiveM",
+                        "Discord",
+                        "OBS",
+                        "Galaxy Clips",
+                        "Windows",
+                        "Spotify",
+                    ]
+                    .contains(&source)
+                    && (!nui || source == "FiveM")
+                    && v["rgb"].as_array().is_some_and(|c| {
+                        c.len() == 3 && c.iter().all(|x| x.as_u64().is_some_and(|x| x <= 255))
+                    });
+                if valid {
+                    let msg = json!({"source":source,"rgb":v["rgb"],"duration":v["duration"].as_f64().unwrap_or(1.).clamp(0.05,60.),"level":v["level"].as_f64().unwrap_or(1.).clamp(0.,1.)});
+                    let _ = proxy.send_event(json!({"cmd":"signal","data":msg}).to_string());
+                }
+                let _ = req.respond(tiny_http::Response::empty(if valid { 204 } else { 400 }));
+                continue;
+            }
             let trusted = !req.headers().iter().any(|h| h.field.equiv("Origin"))
                 && req
                     .headers()
@@ -227,11 +308,30 @@ pub fn run() {
     });
     let _ = fs::create_dir_all(&root);
     let file = root.join("studio.json");
-    if file.is_file() {
-        let _ = fs::copy(&file, root.join("studio.previous.json"));
-    }
     let mut project = read(&file);
-    let legacy = fs::read_to_string(root.join("scenes.txt")).unwrap_or_default();
+    let legacy = if project.is_null() {
+        fs::read_to_string(root.join("scenes.txt")).unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let mut persisted = project.clone();
+    let mut backed_up = false;
+    let mut save_project = move |path: &Path, data: &V| -> bool {
+        if *data == persisted {
+            return true;
+        }
+        if !backed_up && persisted["schema"] == 1 {
+            if store(&path.with_file_name("studio.previous.json"), &persisted).is_err() {
+                return false;
+            }
+            backed_up = true;
+        }
+        if store(path, data).is_err() {
+            return false;
+        }
+        persisted = data.clone();
+        true
+    };
     let hub = Shared::default();
     hub.lock().unwrap().frame = Some(Default::default());
     let clock = Instant::now();
@@ -285,16 +385,18 @@ pub fn run() {
                 .ok()
         });
 
-    let browser_args = if project["settings"]["disableGpu"] == true {
+    let extra = if project["settings"]["disableGpu"] == true {
         "--disable-gpu --disable-background-timer-throttling"
     } else {
         "--disable-background-timer-throttling"
     };
+    let browser_args=format!("{extra} --disable-gpu-shader-disk-cache --disable-background-networking --disk-cache-size=1 --media-cache-size=1 --disable-logging");
     let open_editor = move |window: &tao::window::Window, root: &Path| {
         let proxy = proxy.clone();
         let mut context = WebContext::new(Some(root.join("WebView")));
         let view = WebViewBuilder::new_with_web_context(&mut context)
-            .with_additional_browser_args(browser_args)
+            .with_incognito(true)
+            .with_additional_browser_args(browser_args.clone())
             .with_html(include_str!("../studio-ui/index.html"))
             .with_navigation_handler(|s| s == "about:blank" || s.starts_with("data:text/html"))
             .with_new_window_req_handler(|_, _| wry::NewWindowResponse::Deny)
@@ -340,6 +442,8 @@ pub fn run() {
 
     let thermal = Arc::new(Mutex::new(V::Null));
     let mut therm_at = clock;
+    let mut sensor_tx: Option<std::sync::mpsc::SyncSender<()>> = None;
+    let mut screen_at = clock;
     let mut pending = None;
 
     let mut hw = if offline {
@@ -347,17 +451,24 @@ pub fn run() {
     } else {
         unsafe { usb::models() }
     };
-    let mut devices_at = clock + Duration::from_secs(8);
+    let watcher = if offline {
+        None
+    } else {
+        usb::changes::Watch::start()
+    };
+    let mut devices_at = clock + Duration::from_secs(60);
+    let mut hotplug = false;
     let mut room = (!offline).then(|| crate::room::Room::new(&root));
     let editor = std::cell::RefCell::new(Some(view));
     let inbox = std::cell::RefCell::new(Vec::<V>::new());
-    let mut engine: Option<crate::background::Engine> = None;
+    let mut engine: Option<crate::worker::Worker> = None;
     let mut meter = crate::performance::Meter::default();
     let mut first_open = true;
     let mut active = 0usize;
     let mut last_visible = None;
     let mut sleep_requested = false;
     let mut due = clock;
+    let mut budget = Duration::ZERO;
     event_loop.run(move|event,_,control|{
  *control=ControlFlow::WaitUntil(next);
  let _keep=&tray;
@@ -378,7 +489,7 @@ pub fn run() {
  "sleep" if sleep_requested && (!window.is_visible()||window.is_minimized()) && v["data"]["project"]["schema"]==1=>{
     let data=&v["data"];
     let init=json!({"init":true,"active":data["active"],"project":data["project"],"hardware":status(&hub),"room":room.as_ref().map(|r|r.snapshot())});
-    if let Some(runtime)=crate::background::Engine::new(data["time"].as_f64().unwrap_or_default()){
+    if let Some(runtime)=crate::worker::Worker::start(data["time"].as_f64().unwrap_or_default(),prefs["separate"]==true){
        if let Some(out)=runtime.step(&init,true){
           if project!=data["project"] {project=data["project"].clone();pending=Some(Instant::now());}
           active=data["active"].as_u64().unwrap_or_default() as usize;
@@ -393,10 +504,11 @@ pub fn run() {
  "ready"=>{ready=true;prev=V::Null;last_visible=None;slow=Instant::now();send(json!({"init":true,"reopened":!first_open,"active":active,"room":room.as_ref().map(|r|r.snapshot()),"offline":offline,"project":project,"legacy":legacy,"models":hw}));let start=first_open;first_open=false;if start&&project["settings"]["startMin"]==true&&!offline{if tray_settings.minimize {window.set_visible(false)}else{window.set_minimized(true)}}},
  "frame"|"save"|"config"|"status" if engine.is_some()=>{},
  "room"=>if let Some(r)=room.as_mut(){let reply=r.command(&v["data"]);send(json!({"room":r.snapshot(),"roomReply":reply}));},
- "save"=>{if v["data"]["schema"]==1 && project!=v["data"] {project=v["data"].clone();pending=Some(Instant::now()+Duration::from_millis(280))}},
+ "save"=>{if v["data"]["schema"]==1 && project!=v["data"] {project=v["data"].clone();pending=Some(Instant::now()+Duration::from_millis(1500))}},
  "config"=>{prefs=v["data"].clone();tray_settings=crate::tray_settings::TraySettings::read(&prefs,tray.is_some()&&!offline);configure(&hub,&prefs,offline);},
  "frame" if !offline=>frame(&hub,&v["data"]),
  "status"=>{let mut state=deck_state.lock().unwrap();if *state!=v["data"]{*state=v["data"].clone();}},
+ "signal" if ready && !offline && prefs["events"]==true=>send(json!({"signal":v["data"]})),
  "deckCommand" if ready && !offline=>{send(json!({"commands":[v["data"]]}));},
  "update" if !offline=>super::ui::check_updates(v["data"].as_str().unwrap_or("stable"),Some(update_proxy.clone())),
  "startup" if !offline=>{let ok=startup(v["data"]==true);send(json!({"notice":if ok{"Startup preference saved"}else{"Windows startup change failed"}}))},
@@ -410,7 +522,7 @@ pub fn run() {
  Event::MainEventsCleared if Instant::now()>=next=>{
  let now=Instant::now();
  next=now+Duration::from_millis(if ready&&prefs["gaming"]==true&&prefs["sensors"]==true{65}else if ready&&prefs["audio"]==true{24}else if ready&&prefs["sensors"]==true{48}else{100});
- if pending.is_some_and(|t|now>=t){pending=None;let saved=store(&file,&project).is_ok();send(json!({"saved":saved}));}
+ if pending.is_some_and(|t|now>=t){pending=None;let saved=save_project(&file,&project);send(json!({"saved":saved}));}
  let mut commands=vec![];
  while let Ok(ev)=TrayIconEvent::receiver().try_recv(){if matches!(ev,TrayIconEvent::Click{button:MouseButton::Left,button_state:MouseButtonState::Up,..}){show()}}
  while let Ok(ev)=MenuEvent::receiver().try_recv(){match ev.id.0.as_str(){"quit"=>exit=true,"open"=>show(),id @ ("toggle"|"alltoggle"|"backlighttoggle")=>commands.push(id.to_string()),_=>{}}}
@@ -422,14 +534,21 @@ pub fn run() {
  let combo=!offline&&prefs["hotkey"]==true&&down(17)&&down(16)&&down(121);
  if combo&&!hot{commands.push("toggle".into())}hot=combo;
  if !commands.is_empty(){send(json!({"commands":commands}))}
- if !offline && now>=devices_at{devices_at=now+Duration::from_secs(8);let found=unsafe{usb::models()};if hw!=found{hw=found;send(json!({"models":hw}));if prefs["retry"]==true{let mut h=hub.lock().unwrap();h.razer_rev=h.razer_rev.wrapping_add(1);}}}
+ if watcher.as_ref().is_some_and(|w|w.dirty()){hotplug=true;devices_at=now+Duration::from_millis(900);}
+ if !offline && (hotplug||watcher.is_none()) && now>=devices_at{
+    devices_at=now+Duration::from_secs(60);
+    let found=unsafe{usb::models()};
+    if hw!=found||hotplug{hw=found;send(json!({"models":hw}));if prefs["retry"]==true{let mut h=hub.lock().unwrap();h.rev=h.rev.wrapping_add(1);}}
+    hotplug=false;
+ }
  if now>=slow{
 
  slow=now+Duration::from_millis(700);let data=status(&hub);
  if data!=prev{if std::env::var_os("XXII_ARGB_DEBUG").is_some(){log(&root,&data["status"].to_string());}send(json!({"hardware":data}));prev=data;}
  if !offline{
- let fg=unsafe{foreground()};
- let gamefps=if prefs["showFps"]==true||prefs["autoGaming"]!=false{crate::fps::foreground()}else{None};
+ let dashboard=engine.is_none()&&window.is_visible()&&!window.is_minimized();
+ let fg=if prefs["auto"]==true||dashboard{unsafe{foreground()}}else{None};
+ let gamefps=if prefs["showFps"]==true||dashboard&&prefs["autoGaming"]!=false{crate::fps::foreground()}else{None};
  if prefs["showFps"]==true{send(json!({"gameFps":gamefps}))}
  if prefs["auto"]==true{send(json!({"app":fg}))}
  if engine.is_none() && window.is_visible() && !window.is_minimized(){
@@ -441,16 +560,21 @@ pub fn run() {
  }
  }
  }
+ if prefs["temp"]!=true{sensor_tx=None;}
  if !offline&&prefs["sensors"]==true{
  if prefs["audio"]==true && audio.is_none(){audio=Some(crate::loopback::Monitor::start())}
  if prefs["audio"]!=true{audio=None}
  let bands=audio.as_ref().and_then(|a|a.read());
- if prefs["temp"]==true&&now>=therm_at{therm_at=now+Duration::from_secs(10);let temp=thermal.clone();std::thread::spawn(move||{let data=temps();*temp.lock().unwrap()=data;});}
- if prefs["screen"]==true&&clock.elapsed().as_millis()%200<52{sample=json!(unsafe{screen()})}
+ if prefs["temp"]==true&&now>=therm_at{
+    therm_at=now+Duration::from_secs(5);
+    let tx=sensor_tx.get_or_insert_with(||{let(tx,rx)=std::sync::mpsc::sync_channel(1);let v=thermal.clone();std::thread::spawn(move||sensors(rx,v));tx});
+    if matches!(tx.try_send(()),Err(std::sync::mpsc::TrySendError::Disconnected(_))){sensor_tx=None;}
+ }
+ if prefs["screen"]==true&&now>=screen_at{sample=unsafe{screen()};screen_at=now+Duration::from_millis(200);}
  let input=prefs["input"]==true;
  let mouse=input&&(down(1)||down(2)||down(4));
  let key=input&&(8..=90).any(down);
- send(json!({"metrics":{"bands":bands,"mouse":mouse,"key":key,"screen":sample,"temp":*thermal.lock().unwrap()}}))
+ send(json!({"metrics":{"bands":bands,"mouse":mouse,"key":key,"screen":sample["avg"],"grid":sample["grid"],"cursor":if input{Some(unsafe{cursor()})}else{None},"battery":if prefs["battery"]==true{battery()}else{None},"temp":*thermal.lock().unwrap()}}))
  }else{audio=None}
  }
  },_=>{}
@@ -467,7 +591,7 @@ pub fn run() {
     let paint=now>=due;
     let mut items=inbox.take();
     if paint{
-        due=now+Duration::from_secs_f64(1./prefs["fps"].as_f64().unwrap_or(30.).clamp(5.,60.));
+        due=now+budget.max(Duration::from_secs_f64(1./prefs["fps"].as_f64().unwrap_or(30.).clamp(5.,60.)));
         items.push(V::Null);
     }
     next=next.min(due);
@@ -477,11 +601,15 @@ pub fn run() {
        if let Some(v)=v{
          if v["frame"].is_object(){frame(&hub,&v["frame"])}
          if v["status"].is_object(){*deck_state.lock().unwrap()=v["status"].clone();}
-         if v["save"].is_object()&&project!=v["save"]{project=v["save"].clone();pending=Some(now+Duration::from_millis(280));}
+         if v["save"].is_object()&&project!=v["save"]{project=v["save"].clone();pending=Some(now+Duration::from_millis(1500));}
          if let Some(i)=v["active"].as_u64(){active=i as usize;}
          if let Some(flags)=v["flags"].as_object(){for (k,x) in flags{prefs[k]=x.clone();}}
          if let Some(r)=room.as_mut(){if v["room"].is_object(){r.command(&v["room"]);inbox.borrow_mut().push(json!({"room":r.snapshot()}));}}
        }else{window.set_visible(true);window.set_minimized(false);break;}
+    }
+    if paint{
+       let cap=prefs["cpuBudget"].as_f64().unwrap_or(100.).clamp(5.,100.);
+       budget=now.elapsed().mul_f64(100./cap).min(Duration::from_millis(250));
     }
     if visible&&!exit{
        match open_editor(&window,&root){
@@ -490,7 +618,7 @@ pub fn run() {
        }
     }
  }
- if exit{if pending.is_some(){let _=store(&file,&project);}hub.lock().unwrap().quit=true;
+ if exit{if pending.is_some(){let _=save_project(&file,&project);}hub.lock().unwrap().quit=true;
  for job in workers.drain(..){let _=job.join();}*control=ControlFlow::Exit}
  });
 }

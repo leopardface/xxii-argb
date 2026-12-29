@@ -25,7 +25,7 @@ const { chromium } = require("playwright"),
     const paint = (k) => p.locator('[data-p="' + k + '"]');
     const active = async () => (await state()).profiles[0].layers[0];
     const saved = async (i) => (await active()).colourMaps?.[i];
-    assert.equal(await f("mode").locator("optgroup").count(), 8);
+    assert.equal(await f("mode").locator("optgroup").count(), 9);
     await choose(30);
     const rail = p.locator(".paintRail");
     await rail.scrollIntoViewIfNeeded();

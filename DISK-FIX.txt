@@ -1,3 +1,6 @@
+For current settings see CREATIVE.txt.
+
+Historical notes for older builds
 Beta 14 low disk activity (Studio mode)
 Build with Build.cmd on Windows. Close old XXII-ARGB before replacing it.
 Reinstall com.xxii.argb.streamDeckPlugin; old plugin uses incompatible file IPC.

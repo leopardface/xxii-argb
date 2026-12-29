@@ -211,58 +211,6 @@ impl App {
         }
         self.saved = fs::write(&self.file, s).is_ok();
     }
-    fn deck_poll(&mut self) {
-        let dir = self.file.with_file_name("deck-commands");
-        let _ = fs::create_dir_all(&dir);
-        let mut files: Vec<_> = match fs::read_dir(&dir) {
-            Ok(v) => v
-                .filter_map(Result::ok)
-                .map(|e| e.path())
-                .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("cmd"))
-                .collect(),
-            Err(_) => return,
-        };
-        files.sort();
-        for path in files.into_iter().take(32) {
-            let Ok(cmd) = fs::read_to_string(&path) else {
-                continue;
-            };
-            if fs::remove_file(&path).is_err() {
-                continue;
-            }
-            {
-                let mut h = self.hub.lock().unwrap();
-                match cmd.trim() {
-                    "profile1" | "profile2" | "profile3" => {
-                        let i = (cmd.trim().as_bytes()[7] - b'1') as usize;
-                        self.profiles[self.slot] = h.scene;
-                        self.slot = i;
-                        h.scene = self.profiles[i];
-                    }
-                    "on" => h.scene.power = true,
-                    "off" => h.scene.power = false,
-                    "toggle" => h.scene.power = !h.scene.power,
-                    _ => continue,
-                }
-                h.edit = None;
-                for list in h.maps.iter_mut() {
-                    for m in std::sync::Arc::make_mut(list) {
-                        m.flash = None;
-                        for d in &mut m.children {
-                            d.flash = None;
-                        }
-                    }
-                }
-            }
-            self.save();
-        }
-        let power = self.hub.lock().unwrap().scene.power;
-        let state = format!("{} {}", self.slot + 1, power as u8);
-        let path = self.file.with_file_name("deck-state.txt");
-        if fs::read_to_string(&path).ok().as_deref() != Some(state.as_str()) {
-            let _ = fs::write(path, state);
-        }
-    }
     fn shell_click(&mut self, x: i32, y: i32, drag: bool) {
         if x < 0 {
             if !drag && self.ports.is_none() && self.hub.lock().unwrap().edit.is_none() {
@@ -366,7 +314,7 @@ impl App {
                         125,
                         17,
                         WHITE,
-                        "Install the bundled plugin using streamdeck\\Install.cmd",
+                        "Stream Deck is available in Studio mode.",
                     );
                     c.text(
                         30,
@@ -429,7 +377,7 @@ impl App {
             power,
         );
         c.button(-SIDE + 8, 550, 148, 34, "Settings", self.page == 6);
-        c.text(-SIDE + 15, 610, 13, DIM, "v0.10.0 beta 2");
+        c.text(-SIDE + 15, 610, 13, DIM, "v0.11.0 beta 1");
     }
     fn click(&mut self, x: i32, y: i32, drag: bool) {
         let hit = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
@@ -1080,7 +1028,7 @@ impl App {
             14,
             if self.saved { DIM } else { 0xff7777 },
             if self.saved {
-                "v0.10.0 beta 2   ·   Auto save"
+                "v0.11.0 beta 1   ·   Auto save"
             } else {
                 "Save failed"
             },
@@ -1266,11 +1214,6 @@ unsafe extern "system" fn proc(h: H, m: u32, w: H, l: isize) -> isize {
         }
         20 => 1,
         275 => {
-            APP.with(|v| {
-                if let Some(a) = v.borrow_mut().as_mut() {
-                    a.deck_poll();
-                }
-            });
             if IsIconic(h) == 0 {
                 InvalidateRect(h, 0, 0);
             }
