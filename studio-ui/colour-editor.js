@@ -12,7 +12,7 @@ function builtIn(l, mode) {
   if (mode === 34 && l.flashMode === "white") return ["#ffffff"];
   if (mode === 42 && (!l.motionPalette || l.motionPalette === "auto"))
     return swatches(mode).slice(0, 2);
-  if (mode >= 47) return swatches(mode);
+  if (mode >= 47 && isShow(mode)) return swatches(mode);
   if (!isShow(mode)) return classicColours(l, mode);
   if (l.motionPalette === "custom") return [l.a, l.b];
   if (Object.hasOwn(palettes, l.motionPalette))

@@ -681,3 +681,10 @@ test("pulse reveals the base at blackout and covers it again at peak", () => {
   assert.deepEqual(compose([base,pulse], 0.5/(0.05+0.007*pulse.speed), pt, metrics), base.c1);
   assert.deepEqual(compose([base,pulse], 0, pt, metrics), pulse.c1);
 });
+import {layerBand} from "./colour-editor.js";
+test("the editor resolves swatches for all spatial presets",()=>{
+ for(let id=56;id<66;id++){
+   const colours=layerBand(effect(id),id);
+   assert.ok(colours.length>=2 && colours.every(c=>/^#[a-f0-9]{6}$/i.test(c)));
+ }
+});

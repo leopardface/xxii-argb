@@ -1,3 +1,5 @@
+Use beta 2 or newer. Beta 1 had an editor palette error when selecting spatial effects.
+
 XXII ARGB Studio for Windows x64. Use the Setup EXE for installation, or extract the full Win64 ZIP. Close older versions first. Choose the Beta channel in Settings for prerelease updates.
 
 This unsigned prerelease needs Windows and physical hardware testing. An earlier beta triggered an unresolved Defender alert. Leave flagged files quarantined.

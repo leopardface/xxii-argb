@@ -1,4 +1,4 @@
-XXII ARGB Studio   |   0.10.0 beta 1   |   Windows 10/11 x64
+XXII ARGB Studio   |   0.10.0 beta 2   |   Windows 10/11 x64
 
 SECURITY NOTICE
 Defender flagged an earlier beta executable on a test PC. That alert is unresolved.

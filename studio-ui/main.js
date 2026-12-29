@@ -2415,7 +2415,7 @@ function pagesUI() {
         ),
         toggle("s.updates", "Check at startup", s.updates),
         btn("update", "Check for updates"),
-        "<small>XXII ARGB Studio · 0.10.0 beta 1</small>",
+        "<small>XXII ARGB Studio · 0.10.0 beta 2</small>",
       ),
     );
   $(".scroll").innerHTML = '<div class="content">' + html + "</div>";

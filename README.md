@@ -8,7 +8,7 @@ Choose the Setup EXE or extract the complete Win64 ZIP. Select **Settings → Up
 
 **Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-## 0.10.0 beta 1
+## 0.10.0 beta 2
 
 - Ten spatial effects, including bass shockwaves, falling trails and a user-defined circuit. In Effects, select **Neon Circuit · Path** and click components in the order the pulse should travel.
 - The editor can unload on minimise. Rust schedules background lighting with native motion kernels and an embedded QuickJS runtime for layer logic and existing patterns. Reopening the editor resets its undo history and can restart animation phases.
