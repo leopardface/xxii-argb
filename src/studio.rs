@@ -516,6 +516,11 @@ pub fn run() {
     let mut fade:Option<(Instant,Pixels,V)>=None;
     let mut diagnostic_busy=false;
     let mut designing=false;
+    let mut ai:Option<crate::local_ai::Owner>=None;
+    let mut setup:Option<crate::local_ai::Owner>=None;
+    let mut setup_id=0u64;
+    let mut design_epoch=0u64;
+    let mut setup_message=String::new();
     let mut watch_at=clock;
     let mut known_services=std::collections::HashMap::new();
     event_loop.run(move|event,_,control|{
@@ -544,6 +549,7 @@ pub fn run() {
           active=data["active"].as_u64().unwrap_or_default() as usize;
           if out["frame"].is_object(){frame(&hub,&out["frame"]);}
           idle=out["idle"]==true;fade=None;last_fg=None;engine=Some(runtime);
+          ai=None;design_epoch=design_epoch.wrapping_add(1);designing=false;
           editor.borrow_mut().take();
           due=Instant::now();
           meter=crate::performance::Meter::default();
@@ -551,18 +557,47 @@ pub fn run() {
     }
  },
  "recover"=>send(json!({"recovery":read(&file.with_file_name("studio.previous.json")).as_object().cloned().unwrap_or_default()})),
- "design" if !offline && engine.is_none()=>{
-    let data=v["data"].clone();let id=data["id"].as_u64().unwrap_or_default();
-    if designing{send(json!({"design":{"id":id,"error":"Another request is still running. Wait for it to finish or use Offline."}}));return}
-    designing=true;
+ "aiSetup" if !offline && engine.is_none() && setup.is_none()=>{
+    if ai.is_some(){send(json!({"aiSetup":{"busy":false,"message":"Close the effect creator first."}}));return}
+    let download=match v["data"].as_str(){Some("download")=>true,Some("check")=>false,_=>return};
+    let owner=match crate::local_ai::Owner::new(){Ok(o)=>o,Err(e)=>{send(json!({"aiSetup":{"busy":false,"message":e}}));return}};
+    let session=owner.0.clone();setup=Some(owner);setup_id=setup_id.wrapping_add(1);let token=setup_id;
+    setup_message="Checking your installation…".into();
     let proxy=addon_proxy.clone();
     std::thread::spawn(move||{
-       let mut res=crate::designer::request(&data).unwrap_or_else(|e|json!({"error":e}));
-       res["id"]=V::from(id);
-       let _=proxy.send_event(json!({"cmd":"designDone","data":res}).to_string());
+      let report=|message:String,done:bool|{let _=proxy.send_event(json!({"cmd":"aiProgress","token":token,"message":message,"done":done}).to_string());};
+      let result=session.setup(download,|msg|report(msg,false));
+      report(result.unwrap_or_else(|e|e),true);
     });
  },
- "designDone"=>{designing=false;if engine.is_none(){send(json!({"design":v["data"]}));}},
+ "aiProgress" if setup.is_some() && v["token"]==setup_id=>{
+    setup_message=v["message"].as_str().unwrap_or_default().to_string();
+    if v["done"]==true{setup=None;}
+    if engine.is_none(){send(json!({"aiSetup":{"busy":setup.is_some(),"message":setup_message}}));}
+ },
+ "aiCancel" if setup.is_some()=>{
+    setup=None;setup_id=setup_id.wrapping_add(1);
+    setup_message="Setup cancelled. Installed files are kept.".into();
+    send(json!({"aiSetup":{"busy":false,"message":setup_message}}));
+ },
+ "aiClose"=>{ai=None;design_epoch=design_epoch.wrapping_add(1);designing=false;},
+ "design" if !offline && engine.is_none()=>{
+    let data=v["data"].clone();let id=data["id"].as_u64().unwrap_or_default();
+    if setup.is_some()||designing{send(json!({"design":{"id":id,"error":if setup.is_some(){"Setup is running. Refresh when it finishes."}else{"Another request is still running. Wait for it to finish or use Offline."}}}));return}
+    if ai.is_none(){
+      match crate::local_ai::Owner::new(){Ok(owner)=>ai=Some(owner),Err(e)=>{send(json!({"design":{"id":id,"error":e}}));return}}
+    }
+    designing=true;
+    let session=ai.as_ref().unwrap().0.clone();
+    let epoch=design_epoch;
+    let proxy=addon_proxy.clone();
+    std::thread::spawn(move||{
+       let mut res=session.port().and_then(|port|crate::designer::request(port,&data)).unwrap_or_else(|e|json!({"error":e}));
+       res["id"]=V::from(id);
+       let _=proxy.send_event(json!({"cmd":"designDone","epoch":epoch,"data":res}).to_string());
+    });
+ },
+ "designDone" if v["epoch"]==design_epoch=>{designing=false;if engine.is_none(){send(json!({"design":v["data"]}));}},
  "diagnostics" if !offline && !diagnostic_busy=>{
     diagnostic_busy=true;let proxy=addon_proxy.clone();
     std::thread::spawn(move||{let _=proxy.send_event(json!({"cmd":"diagnosed","data":diagnostics()}).to_string());});
@@ -583,7 +618,7 @@ pub fn run() {
     });
  },
  "adapterDone" if busy=>{busy=false;addons=crate::addons::states();send(json!({"addons":addons,"adapterMessage":v["message"]}));},
- "ready"=>{ready=true;prev=V::Null;last_visible=None;slow=Instant::now();send(json!({"init":true,"addons":addons,"sizes":crate::addons::sizes(),"addonBusy":busy,"reopened":!first_open,"active":active,"room":room.as_ref().map(|r|r.snapshot()),"offline":offline,"project":project,"legacy":legacy,"models":hw}));let start=first_open;first_open=false;if start&&project["settings"]["startMin"]==true&&!offline{if tray_settings.minimize {window.set_visible(false)}else{window.set_minimized(true)}}},
+ "ready"=>{ready=true;prev=V::Null;last_visible=None;slow=Instant::now();send(json!({"init":true,"aiSetup":{"busy":setup.is_some(),"message":setup_message},"addons":addons,"sizes":crate::addons::sizes(),"addonBusy":busy,"reopened":!first_open,"active":active,"room":room.as_ref().map(|r|r.snapshot()),"offline":offline,"project":project,"legacy":legacy,"models":hw}));let start=first_open;first_open=false;if start&&project["settings"]["startMin"]==true&&!offline{if tray_settings.minimize {window.set_visible(false)}else{window.set_minimized(true)}}},
  "frame"|"save"|"config"|"status" if engine.is_some()=>{},
  "room"=>if let Some(r)=room.as_mut(){let reply=r.command(&v["data"]);send(json!({"room":r.snapshot(),"roomReply":reply}));},
  "save"=>{if v["data"]["schema"]==1 && project!=v["data"] {project=v["data"].clone();pending=Some(Instant::now()+Duration::from_millis(1500))}},
@@ -746,7 +781,7 @@ pub fn run() {
        }
     }
  }
- if exit{if pending.is_some(){let _=save_project(&file,&project);}hub.lock().unwrap().quit=true;
+ if exit{ai=None;setup=None;if pending.is_some(){let _=save_project(&file,&project);}hub.lock().unwrap().quit=true;
  for job in workers.drain(..){let _=job.join();}*control=ControlFlow::Exit}
  });
 }

@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 #[cfg(any(windows,test))]
+mod local_ai;
+#[cfg(any(windows,test))]
 mod designer;
 #[cfg(windows)]
 mod protected;

@@ -1,8 +1,8 @@
 Unicode true
 Icon "assets\xxii.ico"
 UninstallIcon "assets\xxii.ico"
-Name "XXII ARGB Studio 0.14.0 beta 1"
-OutFile "XXII-ARGB-v0.14.0-beta.1-Setup.exe"
+Name "XXII ARGB Studio 0.14.1 beta 1"
+OutFile "XXII-ARGB-v0.14.1-beta.1-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\XXII-ARGB"
 SetCompressor /SOLID lzma
@@ -37,7 +37,7 @@ Section "Studio"
  CreateShortcut "$SMPROGRAMS\XXII ARGB Studio\Getting Started.lnk" "$INSTDIR\README.txt" "" "$INSTDIR\XXII-ARGB.exe" 0
  CreateShortcut "$DESKTOP\XXII ARGB Studio.lnk" "$INSTDIR\XXII-ARGB.exe" "" "$INSTDIR\XXII-ARGB.exe" 0
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayName" "XXII ARGB Studio"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayVersion" "0.14.0-beta.1"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayVersion" "0.14.1-beta.1"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayIcon" "$INSTDIR\XXII-ARGB.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd

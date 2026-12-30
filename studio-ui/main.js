@@ -1222,7 +1222,7 @@ function ui() {
     (S.on ? "on" : "off") +
     "</span></button>" +
     nav(6) +
-    "<small>0.14.0   ·   BETA 1</small>";
+    "<small>0.14.1   ·   BETA 1</small>";
   $("header").innerHTML =
     "<h1>" +
     (page === 0 ? "Overview" : pages[page]) +
@@ -2113,6 +2113,7 @@ function matPanel() {
     ),
   );
 }
+let aiSetup={busy:false,message:""};
 let prefsTab=0, adapterSizes=[], diagnostics=null, addons=Array(9).fill("missing"), addonBusy=false, addonMessage="";
 function adapterRequest(action,id,input=""){
  if(offline||addonBusy)return;
@@ -2135,7 +2136,7 @@ function importAdapter(id){
  file.click();
 }
 function preferences(s){
-  const tabs=["General","Lighting","Performance","Canvas","Integrations","Updates"];
+  const tabs=["General","Lighting","Performance","Canvas","Integrations","Local AI","Updates"];
   const bar='<div class="prefNav" role="group" aria-label="Settings categories">'+tabs.map((name,i)=>
     '<button data-a="pref:'+i+'" aria-pressed="'+(i===prefsTab)+'">'+name+'</button>').join("")+'</div>';
   const group=(name,icon,...rows)=>'<section><h2>'+ic(icon)+name+'</h2>'+rows.join("")+'</section>';
@@ -2207,7 +2208,7 @@ function preferences(s){
             state!=="missing"&&!enabled?btn("remove:"+i,"Remove"):"",
             installed&&!enabled&&i>=5&&i<=7?btn("setupAdapter:"+i,"Configure"):"",
             i<3?btn("vendor:"+i,"Vendor SDK"):"");
-          return '<div class="sdkLine"><div><b>'+name+'</b> · '+label+(adapterSizes[i]?' · 0.14.0 β1 · '+(adapterSizes[i]/1048576).toFixed(2)+' MB':'')+'<small>'+esc(desc)+'</small>'+
+          return '<div class="sdkLine"><div><b>'+name+'</b> · '+label+(adapterSizes[i]?' · 0.14.1 β1 · '+(adapterSizes[i]/1048576).toFixed(2)+' MB':'')+'<small>'+esc(desc)+'</small>'+
             (i===2&&enabled?toggle("s.logiKeyboard","Per-key keyboard mode · 21 × 6",s.logiKeyboard):"")+
             (enabled?'<div class="sdkMessage">'+esc(!live?"Live output paused":hw.status[i+3]?.[1]||"Waiting for SDK…")+'</div>':"")+
             '</div>'+tools+'</div>';
@@ -2216,9 +2217,23 @@ function preferences(s){
           routes.map(([name,desc],i)=>line(name,btn("routeVendor:"+i,"Find outputs"),desc)).join("")+'</details>',
         line("Vendor libraries",offline||addonBusy?"":btn("folder:0","Open SDK folder"),"Place official x64 vendor DLLs here, then rescan in Devices. Disable an adapter before removing it."));
       break;
-    case 5:
+    case 5:{
+      const percent=aiSetup.message?.match(/(\d+)%$/);
+      body=group("Local AI","WandSparkles",
+        line("Ollama + Qwen 2.5 3B",offline?"":aiSetup.busy?btn("aiCancel","Cancel"):btn("aiInstall","Download & set up","Download","primary"),
+          offline?"Setup is available in the Windows app.":"Up to 3.7 GB to download on a fresh PC. Setup checks for existing files first. Allow extra space for extraction."),
+        '<div class="aiStatus" role="status">'+esc(aiSetup.message||"Optional. Offline effects work without a download.")+
+           (aiSetup.busy?'<progress aria-label="Local AI setup" max="100" '+(percent?'value="'+percent[1]+'"':'')+'></progress>':"")+'</div>',
+        offline||aiSetup.busy?"":line("Already installed?",btn("aiCheck","Check now"),"Check for an installed runtime and models without downloading anything."))+
+       group("Using Local AI","Power",
+        line("Start on demand",offline||aiSetup.busy?"":btn("aiOpen","Open creator","WandSparkles"),"Choose Local AI in the effect creator to start a private Ollama session."),
+        line("Close after saving","","Save only, Save & apply, switching to Offline or closing the creator stops the session started by XXII. Other Ollama sessions stay open."),
+        line("Keep downloads","","The runtime and model stay on disk for next time. XXII does not start Ollama when you launch Studio."));
+      break;
+    }
+    case 6:
       body=group("Software updates","Download",
-        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.14.0 beta 1"),
+        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.14.1 beta 1"),
         choice("channel","Update channel",[["stable","Stable"],["beta","Beta"]],s.channel,"Choose Beta to receive prereleases."),
         sw("updates","Check at startup"));
   }
@@ -3303,9 +3318,16 @@ function act(action) {
     s = S.settings,
     ds = selected(),
     d = one();
+  if(a==="aiInstall"||a==="aiCheck"){
+    if(offline||aiSetup.busy)return;
+    aiSetup={busy:true,message:"Checking your installation…"};
+    pagesUI();return send("aiSetup",a==="aiInstall"?"download":"check");
+  }
+  if(a==="aiCancel"){if(aiSetup.busy)send("aiCancel");return}
+  if(a==="aiOpen"){act("page:9");return act("designer")}
   if(a==="designer"){
     const initial=JSON.stringify(S.devices);
-    return openDesigner({dialog,devices:S.devices,pos,selection:targets(),send,local:native&&!offline,
+    return openDesigner({dialog,devices:S.devices,pos,selection:targets(),send,local:native&&!offline,setup:()=>{prefsTab=5;act("page:6")},
       save:(created,apply)=>{
         if(JSON.stringify(S.devices)!==initial)throw Error("The layout changed. Reopen the designer before saving.");
         if(!validProfile(created))throw Error("Invalid draft. Adjust the effect and try again.");
@@ -4540,6 +4562,10 @@ function renderStats(){
  el.innerHTML=rows.map(([k,n,u])=>'<div class="row"><strong>'+k+'</strong>'+gap+'<span>'+(n==null?"—":Number(n).toFixed(1)+u)+'</span></div>').join("")+note(autoGaming?"Game detected · reduced preview":"Normal preview budget");
 }
 window.receive = (v) => {
+  if(v.aiSetup){
+    aiSetup=v.aiSetup;
+    if(!v.init){if(page===6&&prefsTab===5)pagesUI();return}
+  }
   if(v.design){receiveDesign(v.design);return}
   if(v.diagnostics){diagnostics=v.diagnostics;if(page===6||page===3)pagesUI();return}
   if(v.recovery){

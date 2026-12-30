@@ -10,11 +10,11 @@ const samples=[
  ["Bass","Blue waves across the fans, purple rain on RAM, white flash on bass hits"],
  ["Reactor","A nuclear reactor charging up, then exploding into a rainbow"]
 ];
-export function openDesigner({dialog,devices,pos,selection,send,local,save}){
+export function openDesigner({dialog,devices,pos,selection,send,local,save,setup}){
  dialog.innerHTML='<div id="designer">'+
  '<header><div><small>CREATIVE STUDIO</small><h2>Ask for an effect</h2></div><button id="designClose" aria-label="Close">✕</button></header>'+
  '<div class="designGrid"><section><label>Interpreter<select id="interpreter"><option value="rules">Offline · built-in effects</option><option value="local" '+(local?"":"disabled")+'>Local AI · Ollama</option></select></label>'+
- '<div id="modelBox" hidden><div class="row"><select id="localModel" aria-label="Installed model"></select><button id="refreshModels">Refresh</button></div><p>Sends the prompt, device names, positions and draft to Ollama on this PC. The model is asked to unload after generation.</p></div>'+
+ '<div id="modelBox" hidden><div class="row"><select id="localModel" aria-label="Installed model"></select><button id="refreshModels">Refresh</button></div><p>Uses the prompt, draft and layout on this PC. Saving or closing stops the session XXII started.</p><button id="setupAI" type="button">Local AI settings</button></div>'+
  '<label for="designPrompt">Describe the lighting</label><textarea maxlength="900" id="designPrompt" rows="4" placeholder="Blue waves on the fans, purple rain on RAM and a white flash on bass hits"></textarea>'+
  '<div class="designSamples">'+samples.map(([name],i)=>'<button data-example="'+i+'">'+name+'</button>').join("")+'</div>'+
  '<div class="row"><button class="primary grow" id="generateDesign">Preview</button><button id="undoDesign" disabled>Undo</button><button id="clearDesign">Reset</button></div>'+
@@ -50,6 +50,8 @@ export function openDesigner({dialog,devices,pos,selection,send,local,save}){
   $("#generateDesign").textContent=busy?"Waiting…":draft.length?"Refine":"Preview";
   $("#applyDesign").disabled=$("#saveDesign").disabled=busy||!draft.length;
   $("#undoDesign").disabled=busy||!history.length;
+  $("#clearDesign").disabled=busy;
+  for(const b of box.querySelectorAll("[data-example]"))b.disabled=busy;
   $("#refreshModels").disabled=busy;
   $("#designCount").textContent=pos.length+" LEDs";
  }
@@ -76,7 +78,7 @@ export function openDesigner({dialog,devices,pos,selection,send,local,save}){
  }
  function submit(data){
   busy=true;waiting=++requestId;controls();
-  info.textContent=data.list?"Checking installed models…":"Creating layers with Ollama…";
+  info.textContent=data.list?"Starting Local AI and checking models…":"Creating layers with Ollama…";
   send("design",{id:waiting,...data});
  }
  reply=data=>{
@@ -86,14 +88,21 @@ export function openDesigner({dialog,devices,pos,selection,send,local,save}){
    if(data.error)throw Error(data.error);
    if(data.models){
     model.replaceChildren(...data.models.map(m=>new Option(m,m)));
-    info.textContent=data.models.length?"Choose a local model and describe your effect.":"No local models found. Install one in Ollama or use Offline.";
+    if(data.models.includes("qwen2.5:3b"))model.value="qwen2.5:3b";
+    info.textContent=data.models.length?"Choose a local model and describe your effect.":"No models found. Open Local AI settings to download Qwen.";
    }else show(data.layers);
   }catch(e){info.textContent=e.message}
   controls();
  };
- function list(){model.replaceChildren();submit({list:true})}
+ let session=false;
+ function stop(){
+  if(session){session=false;send("aiClose")}
+  waiting=0;busy=false;
+ }
+ $("#setupAI").onclick=()=>{stop();dialog.close();setup()};
+ function list(){session=true;model.replaceChildren();submit({list:true})}
  mode.onchange=()=>{busy=false;waiting=0;$("#modelBox").hidden=mode.value!=="local";
- if(mode.value==="local")list();else{info.textContent="Offline mode uses the built-in effect library.";controls()}};
+ if(mode.value==="local")list();else{stop();info.textContent="Offline mode uses the built-in effect library.";controls()}};
  $("#refreshModels").onclick=list;
  function reset(){
   waiting=0;busy=false;draft=[];render=[];history.length=0;prompt.value="";prompt.placeholder="Describe your lighting…";$("#designName").value="";
@@ -116,7 +125,7 @@ export function openDesigner({dialog,devices,pos,selection,send,local,save}){
   try{
    const layers=materialize(draft,devices,pos,selection);
    save({name:$("#designName").value.trim()||"My effect",exe:"",layers},apply);
-   dialog.close();
+   stop();dialog.close();
   }catch(e){info.textContent=e.message}
  }
  $("#applyDesign").onclick=()=>commit(true);
@@ -124,5 +133,5 @@ export function openDesigner({dialog,devices,pos,selection,send,local,save}){
  $("#designClose").onclick=()=>dialog.close();
  dialog.showModal();controls();paint();prompt.focus();
  const timer=setInterval(()=>{if(!paused)paint()},83);
- dialog.addEventListener("close",()=>{clearInterval(timer);reply=null;waiting=0},{once:true});
+ dialog.addEventListener("close",()=>{stop();clearInterval(timer);reply=null;waiting=0},{once:true});
 }

@@ -1,4 +1,4 @@
-// One-shot, loopback-only Ollama requests. No server, secret or model installation.
+// Loopback-only requests to the session selected by the native host.
 use serde_json::{json, Value};
 type Result<T> = std::result::Result<T, String>;
 fn models(value: &Value) -> Result<Vec<String>> {
@@ -132,12 +132,16 @@ fn call(port: u16, body: Option<Value>) -> Result<Value> {
     serde_json::from_slice(&response.stdout).map_err(|_| "Invalid reply from Ollama.".into())
 }
 #[cfg(windows)]
-pub fn request(data: &Value) -> Result<Value> {
-    let available = models(&call(11434, None)?)?;
+pub fn installed(port: u16) -> Result<Vec<String>> {
+    models(&call(port, None)?)
+}
+#[cfg(windows)]
+pub fn request(port: u16, data: &Value) -> Result<Value> {
+    let available = installed(port)?;
     if data["list"] == true {
         return Ok(json!({"models":available}));
     }
-    recipe(&call(11434, Some(payload(data, &available)?))?)
+    recipe(&call(port, Some(payload(data, &available)?))?)
 }
 #[cfg(test)]
 mod tests {

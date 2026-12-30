@@ -1,4 +1,4 @@
-XXII ARGB Studio 0.14.0 beta 1  |  Creative tools and low disk use
+XXII ARGB Studio 0.14.1 beta 1  |  Creative tools and low disk use
 
 Read the security notice in README.txt first. This beta is unsigned.
 
@@ -24,15 +24,26 @@ such as fans, CPU pump, RAM or keyboard narrows the target. Check the layer
 list before applying. Unrecognised wording may be ignored. Layers without
 a recognised target default to all LEDs. Drafts close on editor unload.
 
-Optional Local AI requires Ollama running on this PC, a previously installed
-local chat model with structured output support, and Windows curl.exe.
-Choose Local AI > Refresh and select your model. No API key is needed.
-Studio sends your request, draft and layout names and positions to the local
-Ollama service at 127.0.0.1 port 11434. It does not install a model or start
-Ollama. It requests model unloading after generation. CPU, GPU and memory
-usage during inference depend on the model. Closing a draft discards its
-answer but a running request may continue. The app accepts only built-in
-lighting settings and never executes output from a model.
+OPTIONAL LOCAL AI
+Settings > Local AI > Download & set up installs a private copy of Ollama
+if needed and downloads Qwen 2.5 3B. A fresh download is about 3.7 GB.
+Allow extra disk space for extraction. Setup uses Windows curl.exe and
+tar.exe. It verifies the runtime archive before extracting it under
+%LOCALAPPDATA%\XXII-ARGB\LocalAI. Models stay in Ollama's model store.
+Check now looks for standard installations and installed models.
+Cancel stops setup. Completed files and partial model downloads may remain.
+
+Open creator > Local AI starts a private loopback server. Pick a model,
+describe the effect, generate a draft, then save it. XXII asks Ollama to
+unload the model after each generation. Saving, closing the creator,
+switching to Offline or unloading the editor stops the private server.
+Your saved lighting profile works without Ollama. No API key is needed.
+If only a custom server is available at 127.0.0.1:11434, Local AI can
+use it. XXII leaves independently started servers running.
+
+The prompt, draft and layout names and positions go to the local server.
+CPU, GPU and memory use during generation depend on the model.
+Studio accepts only built-in lighting settings and never executes model output.
 
 LOWEST BACKGROUND ACTIVITY
 Enable Settings > Unload editor when minimised, then minimise Studio to the tray.
