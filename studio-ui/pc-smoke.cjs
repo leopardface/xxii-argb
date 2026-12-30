@@ -82,11 +82,11 @@ const { chromium } = require("playwright"),
       66,
     );
     await a("page:2");
-    const advanced = p.locator('aside [data-a="advanced"]');
-    assert.equal(await advanced.getAttribute("aria-expanded"), "false");
+    const advanced = p.locator('nav [data-a="page:8"]');
+    assert.equal(await advanced.getAttribute("aria-label"),"Advanced Effects");
     assert.equal(await p.locator("aside #fxTarget,aside .route").count(), 0);
     if (process.env.SHOTS) await p.screenshot({ path: "/tmp/simple13.png" });
-    await a("advanced");
+    await a("page:8");
     assert.ok(await p.locator("#advancedEffects #fxTarget").isVisible());
     assert.equal(await p.locator("#advancedEffects .route").count(), 2);
     if (process.env.SHOTS) await p.screenshot({ path: "/tmp/advanced13.png" });
@@ -128,8 +128,8 @@ const { chromium } = require("playwright"),
       await p.evaluate(() => window.sent.save.profiles[0].layers.length),
       3,
     );
-    assert.equal(await advanced.getAttribute("aria-expanded"), "true");
-    await a("advanced");
+    assert.equal(await advanced.getAttribute("class"), "active");
+    await a("page:2");
     assert.equal(await p.locator("aside #fxTarget,aside .route").count(), 0);
     await a("power");
     await p.waitForFunction(() =>

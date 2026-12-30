@@ -1,4 +1,4 @@
-XXII ARGB Studio   |   0.11.0 beta 1   |   Windows 10/11 x64
+XXII ARGB Studio   |   0.11.0 beta 2   |   Windows 10/11 x64
 
 SECURITY NOTICE
 Defender flagged an earlier beta executable on a test PC. That alert is unresolved.
@@ -26,9 +26,12 @@ behaviour. It can take control immediately. Close Studio before using it.
 
 CHANGES FROM BETA 13
 
-Open Effects > Advanced effects under Layers to select a target, apply
-a selection, or test and assign individual PC lighting ports. The area
-starts closed. It stays open as you switch layers during the session.
+Choose Settings > General > Appearance to set the interface highlight colour.
+Use Reset to restore the default red. This does not recolour physical LEDs.
+Advanced Effects and Creative Studio have separate buttons in the left sidebar.
+Use Advanced Effects for LED targets and PC lighting ports. Creative Studio
+holds the effect library, folders, timeline, nodes and media. Switch between
+these pages and Effects to work on the same selected layer.
 
 The first eight entries in ARGB showcase are new. Try Solar Flare with
 the pump placed in your 3D layout, or Liquid Neon on a set of fans.
@@ -72,7 +75,7 @@ its mapping is fixed. The other outputs keep running.
 SHOWCASE EFFECTS
 
 Open Effects, select a layer, then choose an effect from ARGB showcase
-at the top of the Effect menu. Advanced effects > All LEDs targets the
+at the top of the Effect menu. Advanced Effects > All LEDs targets the
 entire setup.
 The numbers below are Stream Deck Select effect targets.
 
@@ -156,7 +159,7 @@ EFFECTS PREVIEW
 
 Effects shows live LEDs in 2D and 3D alongside the effect controls. Select
 Device to pick components, or LED to paint individual lights or drag a box.
-Ctrl-click adds to the selection. Open Advanced effects > Use selection
+Ctrl-click adds to the selection. Open Advanced Effects > Use selection
 to apply the layer to those LEDs. + Layer creates a layer. All LEDs clears
 the layer mask. Solo temporarily isolates the selection on live outputs too.
 Use the mouse wheel to zoom, middle drag to pan and right drag to orbit in
@@ -222,7 +225,7 @@ No in-game overlay is installed. Game performance varies by system.
 
 LAYOUT AND EFFECTS
 Both pages share the same lighting preview. Select devices or saved LED
-groups in Effects > Advanced effects > Target selection, or carry over
+groups in Advanced Effects > Target selection, or carry over
 a selection from Layout.
 Use Devices for port mapping.
 
@@ -275,7 +278,7 @@ RAZER ARGB HUB AND ROG RTX 4070 TI
    controller and ASUS Aura. Review the Chroma peripherals option before
    confirming. Uncheck it to leave keyboard and mouse control with Synapse.
    This does not start an installation or change any USB firmware settings.
-2. Effects > Advanced effects > PC lighting lists ports and GPUs. Test shows
+2. Advanced Effects > PC lighting lists ports and GPUs. Test shows
    a steady warm white for two seconds just on that output. Lights must be
    on. Effect creates or reopens an independent layer for that output.
    A new layer starts with Solid. Its controls affect only the chosen output.

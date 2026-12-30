@@ -108,7 +108,7 @@ const { chromium } = require("playwright"),
     );
     assert.ok(await p.locator('[data-k="l.mode"]').isVisible());
     await shot("effects");
-    await a("advanced");
+    await a("page:8");
     await p.locator("#fxTarget").selectOption("d0");
     await p.waitForFunction(
       () => window.sent.save?.profiles[0].layers[0].target?.length,
@@ -121,6 +121,7 @@ const { chromium } = require("playwright"),
     assert.equal((await data()).config.closeTray, false);
     assert.equal((await data()).config.minTray, true);
     await setting("closeTray").check();
+    await a("pref:2");
     await setting("gaming").check();
     assert.equal((await data()).config.fps, 20);
     assert.equal((await data()).config.showFps, true);
@@ -129,6 +130,7 @@ const { chromium } = require("playwright"),
     await shot("gaming");
     await setting("gaming").uncheck();
     assert.equal((await data()).config.fps, 20);
+    await a("pref:1");
     await setting("live").uncheck();
     assert.equal((await data()).config.live, false);
     await setting("live").check();

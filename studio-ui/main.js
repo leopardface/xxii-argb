@@ -44,6 +44,8 @@ import {
   House,
   LayoutGrid,
   SlidersHorizontal,
+  Workflow,
+  WandSparkles,
   Cpu,
   Layers,
   Grid3X3,
@@ -102,6 +104,8 @@ const icons = {
   House,
   LayoutGrid,
   SlidersHorizontal,
+  Workflow,
+  WandSparkles,
   Cpu,
   Layers,
   Grid3X3,
@@ -233,6 +237,7 @@ const flat = $("#flat"),
   hud = $("#hud"),
   three = $("#three"),
   dialog = $("dialog");
+const effectPage = () => page === 2 || page === 8 || page === 9;
 const pages = [
     "Home",
     "Layout",
@@ -242,6 +247,8 @@ const pages = [
     "Stream Deck",
     "Settings",
     "PC Backlight",
+    "Advanced Effects",
+    "Creative Studio",
   ],
   symbols = [
     "House",
@@ -252,6 +259,8 @@ const pages = [
     "Grid3X3",
     "Settings",
     "Lightbulb",
+    "Workflow",
+    "WandSparkles",
   ];
 const profile = () => S.profiles[S.slot],
   layerNow = () => profile().layers[active],
@@ -683,7 +692,7 @@ function spatialBar() {
     ? mode3
       ? "Click to place · Drag arrows for depth"
       : "Click or drag to place · Esc finishes"
-    : page === 2
+    : effectPage()
       ? mode3
         ? "Right drag to orbit · Scroll to zoom"
         : tools === "LED"
@@ -840,7 +849,7 @@ function draw() {
       body(c, d, cache.get(d.id), lit, leds);
       if (sel.has(d.id) || d.lock) {
         c.lineWidth = 1.6 / zoom;
-        c.strokeStyle = sel.has(d.id) ? "#ff485e" : "#868797";
+        c.strokeStyle = sel.has(d.id) ? highlight() : "#868797";
         c.strokeRect(-d.w / 2 - 3, -d.h / 2 - 3, d.w + 6, d.h + 6);
         if (sel.has(d.id)) {
           let label = groupOf(d)?.name || d.name;
@@ -854,9 +863,9 @@ function draw() {
             w,
             19 / zoom,
             4 / zoom,
-            "#c62843",
+            highlight(),
           );
-          c.fillStyle = "white";
+          c.fillStyle = highlightInk;
           c.fillText(label, 0, -d.h / 2 - 10 / zoom);
         }
       }
@@ -881,8 +890,8 @@ function draw() {
   if (placing) drawCentre(h);
   if (drag?.rect) {
     let [x, y, w, hg] = drag.rect;
-    h.fillStyle = "#ff405522";
-    h.strokeStyle = "#ff6475";
+    h.fillStyle = highlight()+"22";
+    h.strokeStyle = highlight();
     h.fillRect(x, y, w, hg);
     h.strokeRect(x, y, w, hg);
   }
@@ -988,7 +997,7 @@ function dragStart(e) {
       if (!add) leds.clear();
     }
   } else if (item) {
-    if (page === 2 || !sel.has(item.d.id) || add)
+    if (effectPage() || !sel.has(item.d.id) || add)
       toggleSet(
         sel,
         expand([item.d]).map((d) => d.id),
@@ -1093,7 +1102,7 @@ function endDrag(e) {
       ))
         sel.add(d.id);
   }
-  if (page === 2 && tools === "LED" && (drag.paint || drag.box)) {
+  if (effectPage() && tools === "LED" && (drag.paint || drag.box)) {
     sel = new Set(pos.filter((p) => leds.has(p.key)).map((p) => p.d.id));
   }
   if (drag.changed && (drag.ds || drag.centre || drag.handle)) persist();
@@ -1157,12 +1166,23 @@ const sect = (...s) => "<section>" + s.join("") + "</section>",
   h = (n) => "<h2>" + esc(n) + "</h2>",
   note = (n) => '<div class="note">' + esc(n) + "</div>";
 const short = (n) => Math.round(n * 10) / 10;
+const defaultHighlight = "#fa4056";
+const highlight = () => /^#[0-9a-f]{6}$/i.test(S.settings.highlight) ? S.settings.highlight : defaultHighlight;
+let highlightInk="#fff";
+function applyHighlight(){
+  const color=highlight(),style=document.documentElement.style;
+  style.setProperty("--red",color);
+  const [r,g,b]=rgb(color).map(n=>n/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+  highlightInk=.2126*r+.7152*g+.0722*b>.179?"#101014":"#fff";
+  style.setProperty("--ink",highlightInk);
+}
 function ui() {
+  applyHighlight();
   const nav = (i) =>
-    `<button data-a="page:${i}" class="${i === page ? "active" : ""}" title="${pages[i]}">${ic(symbols[i])}<span>${pages[i]}</span></button>`;
+    `<button data-a="page:${i}" class="${i === page ? "active" : ""}" aria-label="${pages[i]}" title="${pages[i]}">${ic(symbols[i])}<span>${pages[i]}</span></button>`;
   $("nav").innerHTML =
     '<div class="brand"><div class="mark"></div><span>XXII <small>ARGB</small></span></div><label>Studio</label>' +
-    [0, 1, 2, 3, 4, 7, 5].map(nav).join("") +
+    [0, 1, 2, 8, 9, 3, 4, 7, 5].map(nav).join("") +
     '<div class="spacer"></div><button title="Toggle PC lights" class="' +
     (S.on ? "on" : "") +
     '" data-a="power">' +
@@ -1171,19 +1191,10 @@ function ui() {
     (S.on ? "on" : "off") +
     "</span></button>" +
     nav(6) +
-    "<small>0.9.0   ·   BETA 13</small>";
+    "<small>0.11.0   ·   BETA 2</small>";
   $("header").innerHTML =
     "<h1>" +
-    [
-      "Overview",
-      "Layout",
-      "Effects",
-      "Devices",
-      "Profiles",
-      "Stream Deck",
-      "Settings",
-      "PC Backlight",
-    ][page] +
+    (page === 0 ? "Overview" : pages[page]) +
     "</h1>" +
     gap +
     (page === 7
@@ -1191,7 +1202,7 @@ function ui() {
         ? ""
         : btn("switch:backlighttoggle", "Toggle PC Backlight", "Power") +
           btn("alltoggle", "Toggle All Lights", "Power", "primary")
-      : page === 2
+      : effectPage()
         ? btn("undo", "", "Undo2", "", "Undo") +
           btn("redo", "", "Redo2", "", "Redo") +
           pick(
@@ -1206,9 +1217,9 @@ function ui() {
               S.slot,
             )
           : "");
-  const canvas = page === 1 || page === 2;
+  const canvas = page === 1 || effectPage();
   $("#work").hidden = !canvas;
-  $("aside").classList.toggle("fxPage", page === 2);
+  $("aside").classList.toggle("fxPage", effectPage());
   $("aside").hidden = !canvas;
   $(".scroll").hidden = canvas;
   if (canvas) {
@@ -1358,7 +1369,7 @@ function toolbar() {
     hidden ? "active" : "",
     "Inspector",
   );
-  if (page === 2) {
+  if (effectPage()) {
     $(".bar").innerHTML = placing
       ? h("Place effect centre") + gap + views
       : selectionTools +
@@ -1447,7 +1458,7 @@ function pcOptions() {
           ? "Razer ARGB and ROG GPU control requires the Windows app in live mode."
           : "Connect the Razer hub and graphics card to choose their effects separately.",
       ) +
-      (page === 2 && !offline
+      (effectPage() && !offline
         ? btn("connectPC", "Connect both", "Radio", "primary")
         : "")
     );
@@ -1651,18 +1662,7 @@ function motionControls(l, effect) {
     )
   );
 }
-let advancedOpen = false;
 function advancedEffects(l) {
-  const toggle =
-    '<button type="button" data-a="advanced" class="advancedToggle" aria-expanded="' +
-    advancedOpen +
-    '" aria-controls="advancedEffects">' +
-    ic("SlidersHorizontal") +
-    "<span>Advanced effects</span>" +
-    gap +
-    ic(advancedOpen ? "ChevronUp" : "ChevronDown") +
-    "</button>";
-  if (!advancedOpen) return toggle + '<div id="advancedEffects" hidden></div>';
   const mask = new Set(l.target || []);
   const matched = (keys) =>
     mask.size === keys.length && keys.every((k) => mask.has(k));
@@ -1693,7 +1693,6 @@ function advancedEffects(l) {
       : "") +
     "</select></label>";
   return (
-    toggle +
     '<div id="advancedEffects">' +
     label +
     row(
@@ -1706,7 +1705,7 @@ function advancedEffects(l) {
   );
 }
 function panel() {
-  if (![1, 2].includes(page)) return;
+  if (![1, 2, 8, 9].includes(page)) return;
   let d = one(),
     n = sel.size,
     l = layerNow(),
@@ -1714,7 +1713,7 @@ function panel() {
     s = S.settings,
     ts = targets(),
     scroll = $("aside").scrollTop;
-  if (placing && page === 2) {
+  if (placing && effectPage()) {
     $("aside").innerHTML = centrePanel(l);
     spatialBar();
     footer();
@@ -1728,7 +1727,7 @@ function panel() {
             ? leds.size + " LEDs selected"
             : n > 1
               ? n + " selected"
-              : d?.name || (page === 2 ? "All LEDs" : "Entire layout"),
+              : d?.name || (effectPage() ? "All LEDs" : "Entire layout"),
         ) +
         "</b>",
       btn("identify", "", "Focus", "", "Identify for 2 seconds"),
@@ -1751,8 +1750,8 @@ function panel() {
       btn("resetPoints", "Reset selected positions"),
     );
   }
-  if (page === 2) {
-    content += sect(
+  if (effectPage()) {
+    if(page===2) content += sect(
       btn("audioAll", "Audio meter · All LEDs", "SlidersHorizontal", "primary"),
     );
     content += sect(
@@ -1771,8 +1770,10 @@ function panel() {
         gap,
         btn("rename", "Rename"),
       ),
-      advancedEffects(l),
     );
+    if (page === 8) content += sect(h("LED targeting"), advancedEffects(l));
+    else if (page === 9) content += creativeTools(l);
+    else {
     const motion = l.mode === 34 ? settings(l).backdrop : l.mode;
     content += sect(
       row(h("Effect"), gap, btn("preset", "Save preset", "", "")),
@@ -1834,7 +1835,6 @@ function panel() {
         : range("l.density", "Pattern scale", l.density, 400, 10),
       row(btn("copy", "Copy lighting"), btn("paste", "Paste")),
     );
-    content+=creativeTools(l);
     if (S.presets.length)
       content += sect(
         h("Saved presets"),
@@ -1845,6 +1845,7 @@ function panel() {
           ),
         ),
       );
+    }
   } else {
     if (d) {
       let g = groupOf(d);
@@ -1989,7 +1990,7 @@ function panel() {
       if (sw) sw.style.background = band(l);
     });
   }
-  if (page === 2 && advancedOpen)
+  if (page === 8)
     $("#fxTarget").onchange = (e) => {
       const value = e.target.value;
       if (!value) return;
@@ -2074,6 +2075,73 @@ function matPanel() {
       ].join(" · "),
     ),
   );
+}
+let prefsTab=0;
+function preferences(s){
+  const tabs=["General","Lighting","Performance","Canvas","Updates"];
+  const bar='<div class="prefNav" role="group" aria-label="Settings categories">'+tabs.map((name,i)=>
+    '<button data-a="pref:'+i+'" aria-pressed="'+(i===prefsTab)+'">'+name+'</button>').join("")+'</div>';
+  const group=(name,icon,...rows)=>'<section><h2>'+ic(icon)+name+'</h2>'+rows.join("")+'</section>';
+  const line=(name,value,hint="",tag="div")=>'<'+tag+' class="prefRow"><span>'+name+(hint?'<small>'+hint+'</small>':'')+'</span>'+value+'</'+tag+'>';
+  const sw=(key,name,hint="",value=s[key])=>line(name,'<input type="checkbox" role="switch" data-k="s.'+key+'" aria-label="'+name+'" '+(value?'checked':'')+'>',hint,"label");
+  const slider=(key,name,max,min,unit,hint="",v=s[key])=>line(name,
+    '<span class="prefSlider">'+inp("s."+key,v,"range",'min="'+min+'" max="'+max+'"')+'<output data-u="'+unit+'">'+v+unit+'</output></span>',hint,"label");
+  const choice=(key,name,values,value,hint)=>line(name,pick("s."+key,values,value).replace('aria-label="s.'+key+'"','aria-label="'+name+'"'),hint,"label");
+  let body="";
+  switch(prefsTab){
+    case 0:
+      body=group("Appearance","WandSparkles",
+        line("Highlight colour",row(inp("s.highlight",highlight(),"color").replace('aria-label="s.highlight"','aria-label="Highlight colour"') ,btn("defaultHighlight","Reset")),"Changes controls and selection outlines. LED colours stay the same."))+
+      group("Startup & tray","Power",
+        sw("startup","Launch when I sign in","Start Studio automatically with Windows."),
+        sw("startMin","Start minimised"),
+        offline?"":sw("minTray","Minimise to tray","Click the tray icon to reopen Studio."),
+        offline?"":sw("closeTray","Close to tray","Keep lighting running when you close the window."),
+        sw("hotkey","Toggle PC lights","Use Ctrl + Shift + F10 from any app."))+
+      group("Workspace","Save",
+        line("Layout and profiles",btn("export","Back up","Save"),"Save a copy of your layout, profiles and LED mappings."),
+        line("Restore a backup",btn("import","Restore","Upload"),"Replaces your project and pauses live output."),
+        line("Settings and logs",btn("folder","Open folder")))+
+      '<div class="prefActions">'+btn("tray","Hide in tray")+btn("quit","Exit Studio","Power")+'</div>';
+      break;
+    case 1:
+      body=group("Lighting output","Lightbulb",
+        offline?note("Hardware is disabled in offline preview."):sw("live","Live output","Send colours to enabled controllers.",live),
+        slider("fps","Lighting refresh rate",60,5," FPS"),
+        sw("retry","Reconnect on failure"),
+        sw("events","Local event lighting","Use an Event node with an adapter from the Integrations folder."))+
+      group("Controller limits","Cpu",
+        ...["razerHz","auraHz","cueHz"].map((key,i)=>choice(key,["Razer","ASUS Aura","Corsair iCUE"][i],[[0,"Follow lighting rate"],...[5,10,15,20,30,45,60].map(n=>[n,n+" FPS"])],s[key]||0,hw.status[i]?.[0]?"Connected":"Offline")),
+        slider("watts","Estimated power cap",150,0," W","0 W disables the limit. Assumes 0.3 W per white LED. Check your controller rating.",s.watts||0));
+      break;
+    case 2:
+      body=group("System & lighting","Cpu",'<div id="stats">Waiting for readings…</div>',
+        line("Lighting benchmark",btn("benchmark","Run benchmark"),"Usage is system-wide. Controller times measure driver calls."))+
+      group("Preview & gaming","SlidersHorizontal",
+        choice("previewFps","Preview refresh rate",[15,30,60].map(n=>[n,n+" FPS"]),s.previewFps||30),
+        sw("gaming","Gaming mode","Cap the preview at 15 FPS while keeping the lighting rate unchanged."),
+        sw("autoGaming","Automatic gaming optimisation","Limit the preview when RTSS or a linked game is detected.",s.autoGaming!==false),
+        sw("showFps","Show FPS","Game FPS requires RTSS. Readings stay visible for 10 seconds."),
+        sw("disableGpu","Disable GPU acceleration","Restart Studio to apply this change."))+
+      group("Background rendering","Layers",
+        sw("headless","Unload editor when minimised","Lighting and Stream Deck stay active. Reopening clears undo history.",s.headless!==false),
+        sw("separate","Separate rendering process","Runs while the editor is unloaded. Leave off to minimise overhead."),
+        slider("cpuBudget","Background work budget",100,5,"%","Lower values can reduce lighting FPS.",s.cpuBudget??100));
+      break;
+    case 3:
+      body=group("Grid & alignment","Grid3X3",sw("snap","Snap edges and centres"),
+        slider("grid","Grid size",32,0," units"),slider("gap","Fan spacing",60,0," units"))+
+      group("Case & components","Box",sw("case","Corsair 4000D chassis"),sw("glass","Show glass in 3D"),
+        line("Rear intake fans",btn("rearBank","Place fans","Plus")),line("Custom component",btn("obj","Import OBJ","Box")),
+        line("Restore PC layout",btn("reset","Restore layout"),"Resets the arrangement and clears hardware assignments."));
+      break;
+    case 4:
+      body=group("Software updates","Download",
+        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.11.0 beta 2"),
+        choice("channel","Update channel",[["stable","Stable"],["beta","Beta"]],s.channel,"Choose Beta to receive prereleases."),
+        sw("updates","Check at startup"));
+  }
+  return '<div class="prefs">'+bar+body+'</div>';
 }
 function pagesUI() {
   let s = S.settings,
@@ -2347,102 +2415,9 @@ function pagesUI() {
           ),
         ),
       );
-  if (page === 6)
-    html = grid(
-      card(
-        h("Performance"),
-        '<div id="stats"></div>',
-        note("System usage · GPU shows the busiest engine. Driver times measure output calls, excluding LED response."),
-      ),
-      card(
-        h("Output & performance"),
-        offline
-          ? note("Offline preview · hardware disabled")
-          : toggle("s.live", "Live output", live),
-        toggle("s.gaming", "Gaming mode", s.gaming),
-        toggle("s.autoGaming","Automatic gaming optimisation",s.autoGaming!==false),
-        toggle("s.events","Local event lighting",s.events),
-        note("Uses the optional event adapters in Integrations. Select an Event node on a layer to display an input."),
-        note("RTSS or a linked foreground game limits preview to 15 FPS. LED speed is unchanged."),
-        toggle("s.headless","Unload editor when minimised",s.headless!==false),
-        toggle("s.separate","Separate background rendering process",s.separate),
-        note("Optional. Uses anonymous pipes and exits when Studio reopens. Leave off for lowest process overhead."),
-        note("Lighting and Stream Deck stay active. Save edits before minimising. Reopening resets undo history."),
-        field("Preview FPS", pick("s.previewFps", [[15,"15 FPS"],[30,"30 FPS"],[60,"60 FPS"]], s.previewFps || 30)),
-        toggle("s.disableGpu", "Disable GPU acceleration (restart required)", s.disableGpu),
-        toggle("s.showFps", "Show FPS", s.showFps),
-        note(
-          "Gaming mode caps the visual preview at 15 FPS. Physical lighting keeps its selected refresh rate. Preview rendering stops when hidden.",
-        ),
-        s.showFps
-          ? note(
-              "Lighting FPS measures Studio. Game FPS uses the foreground app’s RivaTuner Statistics Server data when available. The last reading stays visible for 10 seconds.",
-            )
-          : "",
-        range("s.fps", "Normal lighting refresh", s.fps, 60, 5, " FPS"),
-        toggle("s.retry", "Reconnect on failure", s.retry),
-        btn("folder", "Open settings and logs"),
-      ),
-      card(
-        h("Controller limits"),
-        ...[["razerHz","Razer"],["auraHz","Aura"],["cueHz","Corsair"]].map(([k,v])=>field(v+" refresh",pick("s."+k,[[0,"Follow lighting rate"],...[5,10,15,20,30,45,60].map(n=>[n,n+" FPS"])],s[k]||0))),
-        range("s.cpuBudget","Background work budget",s.cpuBudget??100,100,5),
-        note("Limits time spent rendering on the background thread. Lower values can reduce FPS."),
-        range("s.watts","Estimated power cap",s.watts||0,150,0," W"),
-        note("Zero disables limiting. Estimate uses 0.3 W per full white LED. Check the controller rating separately."),
-        btn("benchmark","Run lighting benchmark"),
-        note("Health · "+hw.status.map((v,i)=>["Razer","Aura","iCUE"][i]+" "+(v[0]?"connected":"offline")).join(" · ")),
-      ),
-      card(
-        h("Canvas"),
-        toggle("s.snap", "Snap edges and centres", s.snap),
-        range("s.grid", "Grid size", s.grid, 32, 0, " units"),
-        range("s.gap", "Fan spacing", s.gap, 60, 0, " units"),
-        toggle("s.case", "Corsair 4000D chassis", s.case),
-        toggle("s.glass", "Glass in 3D", s.glass),
-        btn("rearBank", "Place rear intake fans", "Plus"),
-        btn("reset", "Restore PC layout"),
-        btn("obj", "Import OBJ component", "Box"),
-      ),
-      card(
-        h("Windows"),
-        toggle("s.startup", "Launch when I sign in", s.startup),
-        toggle("s.startMin", "Start minimised", s.startMin),
-        offline ? "" : toggle("s.minTray", "Minimise to tray", s.minTray),
-        offline ? "" : toggle("s.closeTray", "Close to tray", s.closeTray),
-        offline
-          ? ""
-          : note(
-              "Left-click the XXII tray icon to reopen Studio. Right-click for power controls and Exit.",
-            ),
-        toggle("s.hotkey", "Ctrl + Shift + F10 toggles PC lights", s.hotkey),
-        btn("tray", "Hide in tray"),
-        btn("quit", "Exit Studio"),
-      ),
-      card(
-        h("Workspace"),
-        btn("export", "Back up layout and profiles", "Save"),
-        btn("import", "Restore backup", "Upload"),
-        note(
-          "Restore replaces the current project and pauses live output. Legacy settings remain in scenes.txt.",
-        ),
-      ),
-      card(
-        h("Updates"),
-        pick(
-          "s.channel",
-          [
-            ["stable", "Stable"],
-            ["beta", "Beta"],
-          ],
-          s.channel,
-        ),
-        toggle("s.updates", "Check at startup", s.updates),
-        btn("update", "Check for updates"),
-        "<small>XXII ARGB Studio · 0.11.0 beta 1</small>",
-      ),
-    );
+  if (page === 6) html = preferences(s);
   $(".scroll").innerHTML = '<div class="content">' + html + "</div>";
+  if(page===6)renderStats();
 }
 function modal(title, html, ok, fn) {
   dialog.innerHTML =
@@ -3106,13 +3081,13 @@ let galleryTimer;
 function creativeTools(l){
  const g=S.folders?.[l.folder],keys=l.keys||[],nodes=l.nodes||[];
  return sect(
- row(h("Creative Studio"),gap,btn("gallery","Browse"),btn("shuffle","Randomise")),
+ h("Effect library"),row(btn("gallery","Browse","LayoutGrid","grow"),btn("shuffle","Randomise","","grow")),
  toggle("l.soft","Smooth black transparency",l.soft),
  field("Layer folder",pick("l.folder",[["","No folder"],...Object.entries(S.folders||{}).map(([k,v])=>[k,v.name])],l.folder||"")),
  btn("folderNew","New folder","Plus"),
  g?sect(toggle("folder.on","Folder enabled",g.on),range("folder.brightness","Folder brightness",g.brightness),range("folder.opacity","Folder opacity",g.opacity),btn("folderRemove","Dissolve folder")):"",
  h("Timeline"),note("Opacity over one repeating loop. Click the graph to place a keyframe."),
- '<svg class="curve" viewBox="0 0 300 110" preserveAspectRatio="none"><polyline fill="none" stroke="#fc4668" stroke-width="2" points="'+Array.from({length:101},(_,i)=>[i*3,105-keyValue(l,i/100*(l.period||5))*100].join(",")).join(" ")+'"/>'+keys.map(([x,y])=>'<circle fill="white" cx="'+x*3+'" cy="'+(105-y)+'" r="4"/>').join("")+'</svg>',
+ '<svg class="curve" viewBox="0 0 300 110" preserveAspectRatio="none"><polyline fill="none" stroke="var(--red)" stroke-width="2" points="'+Array.from({length:101},(_,i)=>[i*3,105-keyValue(l,i/100*(l.period||5))*100].join(",")).join(" ")+'"/>'+keys.map(([x,y])=>'<circle fill="white" cx="'+x*3+'" cy="'+(105-y)+'" r="4"/>').join("")+'</svg>',
  row(field("Loop seconds",inp("l.period",l.period||5,"number",'min="0.2" max="300" step="0.2"')),field("Transition",pick("l.ease",["Linear","Smooth","Hold"].map(x=>[x,x]),l.ease||"Linear"))),
  ...keys.map(([x,y],i)=>row('<small>'+x+'% of loop · '+y+'% opacity</small>',gap,btn("delKey:"+i,"","Trash2"))),
  h("Effect nodes"),note("Source → modifiers → LEDs. Move nodes to change processing order."),
@@ -3150,8 +3125,8 @@ async function importCreative(file){
  before();l.media=media;refresh();toast("Mapped "+media.frames.length+" frames");
  }catch(e){toast(e.message)}
 }
-document.addEventListener("dragover",e=>{if(page===2&&e.dataTransfer.types.includes("Files"))e.preventDefault()});
-document.addEventListener("drop",e=>{if(page===2&&e.dataTransfer.files.length){e.preventDefault();importCreative(e.dataTransfer.files[0])}});
+document.addEventListener("dragover",e=>{if(page===9&&e.dataTransfer.types.includes("Files"))e.preventDefault()});
+document.addEventListener("drop",e=>{if(page===9&&e.dataTransfer.files.length){e.preventDefault();importCreative(e.dataTransfer.files[0])}});
 document.addEventListener("click",e=>{
  const graph=e.target.closest(".curve");if(!graph)return;
  const r=graph.getBoundingClientRect(),x=Math.round(clamp((e.clientX-r.left)/r.width)*100),y=Math.round(clamp((105-110*(e.clientY-r.top)/r.height)/100)*100);
@@ -3178,6 +3153,18 @@ function act(action) {
     s = S.settings,
     ds = selected(),
     d = one();
+  if(a==="defaultHighlight"){
+    before();
+    delete s.highlight;
+    return refresh();
+  }
+  if(a==="pref"){
+    prefsTab=i;
+    pagesUI();
+    $(".scroll").scrollTop=0;
+    $('.prefNav [aria-pressed="true"]').focus({preventScroll:true});
+    return;
+  }
   if(a==="gallery")return openGallery();
   if(a==="benchmark")return benchmark();
   if(a==="walk"){
@@ -3205,14 +3192,6 @@ function act(action) {
     return refresh();
   }
   if (drag?.handle || drag?.centre) return;
-  if (a === "advanced" && page === 2) {
-    advancedOpen = !advancedOpen;
-    panel();
-    const button = $("aside").querySelector(".advancedToggle");
-    button?.focus({ preventScroll: true });
-    button?.scrollIntoView({ block: advancedOpen ? "start" : "nearest" });
-    return;
-  }
   if (a === "axis") return setHandle(b);
   if (a === "centre") return setPlacing(!placing);
   if (a === "originAt") {
@@ -3365,10 +3344,10 @@ function act(action) {
     sel = new Set(parts.map((d) => d.id));
     tools = "LED";
     leds = new Set(keys);
-    page = 2;
+    if(page !== 8) page = 2;
     hidden = false;
     refresh();
-    $('select[data-k="l.mode"]').scrollIntoView({ block: "center" });
+    $('select[data-k="l.mode"]')?.scrollIntoView({ block: "center" });
     return;
   }
   if (a === "scan") {
@@ -3464,7 +3443,7 @@ function act(action) {
     return;
   }
   if (a === "tool") {
-    if (page === 2 && b === tools) return;
+    if (effectPage() && b === tools) return;
     tools = b;
     isolate = false;
     leds.clear();
@@ -3479,7 +3458,7 @@ function act(action) {
       leds = new Set(
         pos
           .filter((p) =>
-            page === 2 ? !p.d.hidden : !sel.size || sel.has(p.d.id),
+            effectPage() ? !p.d.hidden : !sel.size || sel.has(p.d.id),
           )
           .map((p) => p.key),
       );
@@ -3487,7 +3466,7 @@ function act(action) {
       sel = new Set(
         S.devices.filter((d) => page === 1 || !d.hidden).map((d) => d.id),
       );
-    if (page === 2 && tools === "LED")
+    if (effectPage() && tools === "LED")
       sel = new Set(pos.filter((p) => leds.has(p.key)).map((p) => p.d.id));
     panel();
     dirty = true;
@@ -3871,6 +3850,7 @@ document.addEventListener("input", (e) => {
     v = el.type === "color" ? el.value : +el.value;
   if(a==="mix")layerNow().nodes[+b].amount=v;
   else (a==="folder"?S.folders[layerNow().folder]:a==="d"?one():a === "l" ? layerNow() : S.settings)[b] = v;
+  if(k==="s.highlight")applyHighlight();
   if (el.type === "range") {
     let out = el.parentNode.querySelector("[data-u]");
     out.textContent = v + out.dataset.u;
@@ -4026,11 +4006,11 @@ document.onkeydown = (e) => {
     refresh();
     return;
   }
-  if (!e.ctrlKey && !e.altKey && !e.metaKey && [1, 2].includes(page)) {
+  if (!e.ctrlKey && !e.altKey && !e.metaKey && [1, 2, 8, 9].includes(page)) {
     const key = e.key.toLowerCase();
-    if (page === 2 && key === "f") return act("fit");
-    if (page === 2 && !placing && key === "escape") return act("clear");
-    if (page === 2 && (key === "c" || (placing && key === "escape")))
+    if (effectPage() && key === "f") return act("fit");
+    if (effectPage() && !placing && key === "escape") return act("clear");
+    if (effectPage() && (key === "c" || (placing && key === "escape")))
       return act("centre");
     if (page === 1 && (key === "w" || key === "e"))
       return setHandle(key === "w" ? "translate" : "rotate");
@@ -4049,7 +4029,7 @@ document.onkeydown = (e) => {
   if (
     page !== 1 &&
     !(
-      page === 2 &&
+      effectPage() &&
       e.ctrlKey &&
       ["z", "y", "v", "c", "a"].includes(e.key.toLowerCase())
     )
@@ -4403,7 +4383,7 @@ window.receive = (v) => {
     if (live && linkMat(S, hw.outputs)) linked = true;
     if (linked) {
       geometry();
-      if (size.fitted && ![1, 2].includes(page)) first = true;
+      if (size.fitted && ![1, 2, 8, 9].includes(page)) first = true;
       else if (size.fitted) fit();
     }
     let changed = linked;
@@ -4425,7 +4405,7 @@ window.receive = (v) => {
       persist();
       dirty = true;
     }
-    if (!dialog.open && [1, 2, 3].includes(page)) {
+    if (!dialog.open && [1, 2, 3, 8, 9].includes(page)) {
       if (!document.activeElement.matches("select,input")) ui();
       else
         document.activeElement.addEventListener(

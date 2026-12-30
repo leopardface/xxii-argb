@@ -418,6 +418,7 @@ export function create3D(canvas) {
         };
         objects.set(d.id, e);
       }
+      e.edge.material.color.set(/^#[0-9a-f]{6}$/i.test(opt.highlight)?opt.highlight:"#fa4056");
       e.g.position.set(d.x, -d.y, d.z);
       e.g.rotation.set(d.rx * rad, d.ry * rad, -d.rz * rad, "ZYX");
       e.g.updateMatrixWorld(true);

@@ -1,9 +1,9 @@
-XXII ARGB Studio 0.11.0 beta 1
+## XXII ARGB Studio 0.11.0 beta 2
 
-For an in-app update, select **Settings → Updates → Beta** and check for updates. The updater replaces the app and its two DLLs. Download the full Win64 ZIP for the optional Integrations folder and guide.
+- Settings now has General, Lighting, Performance, Canvas and Updates tabs.
+- Choose **Settings → General → Appearance → Highlight colour** to customise controls and selection outlines. Reset restores red. Your LED colours stay unchanged.
+- **Advanced Effects** and **Creative Studio** are now separate sidebar pages. Both share the current layer, targets and preview with Effects.
 
-**Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
+To update from a previous beta, select **Settings → Updates → Beta** and check for updates. For a fresh install use Setup or extract the entire Win64 ZIP. The in-app updater replaces the app and its two DLLs. The full ZIP includes optional integrations.
 
-See [CREATIVE.txt](https://github.com/leopardface/xxii-argb/blob/v0.11.0-beta.1/CREATIVE.txt) for low disk settings, controller limits, calibration, optional local events, media layers and keyframes.
-
-Twelve new effects include Matrix Digital Rain, Plasma Ball, Ocean Simulation, Portal, Chain Reaction, Lava Lamp, DNA Helix, Fireworks, Equaliser Tunnel, Cyberpunk City, Heartbeat Synchronisation and Gravity Well.
+**Unsigned beta.** An earlier build triggered an unresolved Defender alert. Keep flagged items quarantined and leave Windows protection enabled.

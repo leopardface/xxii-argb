@@ -8,7 +8,9 @@ Choose the Setup EXE or extract the complete Win64 ZIP. Select **Settings → Up
 
 **Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-## 0.11.0 beta 1
+## 0.11.0 beta 2
+
+Settings now groups controls into five tabs. Set the highlight colour under General → Appearance. Advanced Effects and Creative Studio have their own sidebar pages.
 
 See [CREATIVE.txt](CREATIVE.txt) for low disk settings, controller limits, calibration, optional local events, media layers and keyframes.
 

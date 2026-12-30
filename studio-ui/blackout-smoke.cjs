@@ -115,11 +115,12 @@ const { chromium } = require("playwright"),
       Object.values(window.sent.frame).flat().every(Boolean),
     );
     await field("trueBlack").check();
-    await a("advanced");
+    await a("page:8");
     await a("probe:0");
     await p.waitForFunction(() =>
       window.sent.frame["usb-0f1f-3-66"].every((c) => c === 0x605030),
     );
+    await a("page:2");
     await field("mode").selectOption("1");
     await p.waitForFunction(() =>
       window.sent.frame["usb-0f1f-3-66"].every((c) => c !== 0x605030),

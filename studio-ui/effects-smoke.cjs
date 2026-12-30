@@ -65,7 +65,7 @@ const { chromium } = require("playwright"),
       b = await capture(preview);
     assert.ok(!a.equals(b), "2D preview should animate");
     await drag(791, 237, 862, 300);
-    await btn("advanced");
+    await btn("page:8");
     await btn("target");
     const layer = async () => (await state()).profiles[0].layers[0];
     assert.equal((await layer()).target.length, 22);
@@ -89,6 +89,7 @@ const { chromium } = require("playwright"),
       !(await capture(three)).equals(await capture(three)),
       "3D LEDs should animate",
     );
+    await btn("page:2");
     await field("l.mode").selectOption("0");
     await p.waitForTimeout(700);
     await drag(766, 267, 830, 309);

@@ -11,6 +11,9 @@
   --card: #19191f;
   --line: #2b2b33;
   --red: #fa4056;
+  --soft: color-mix(in srgb,var(--red) 17%,#121217);
+  --bright: color-mix(in srgb,var(--red) 58%,white);
+  --edge: color-mix(in srgb,var(--red) 63%,#555);
   --mute: #a1a1ae;
   --side: 184px;
   --rail: 304px;
@@ -108,17 +111,17 @@ button:disabled {
   cursor: default;
 }
 button.primary {
-  background: #e83249;
-  border-color: #fa4056;
-  color: white;
+  background: var(--red);
+  border-color: var(--edge);
+  color: var(--ink);
 }
 button.primary:hover {
-  background: #fb425a;
+  filter: brightness(1.1);
 }
 button.active {
-  background: #3f1b24;
-  border-color: #85303d;
-  color: #ff6b7a;
+  background: var(--soft);
+  border-color: var(--edge);
+  color: var(--bright);
 }
 nav button {
   height: 41px;
@@ -132,8 +135,8 @@ nav button {
   font-size: 14px;
 }
 nav button.active {
-  background: #34151c;
-  color: #ff596c;
+  background: var(--soft);
+  color: var(--bright);
 }
 nav button:hover {
   background: #212127;
@@ -404,8 +407,8 @@ input[type="checkbox"] {
   cursor: pointer;
 }
 .layer.sel {
-  background: #351b23;
-  border-color: #a5384b;
+  background: var(--soft);
+  border-color: var(--edge);
 }
 .layer b {
   font-size: 13px;
@@ -541,7 +544,7 @@ dialog form {
 button:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 2px solid #ff6372;
+  outline: 2px solid var(--red);
 }
 * {
   scrollbar-width: thin;
@@ -726,8 +729,8 @@ dialog:has(#mappingForm) {
     70px 70px 92px;
 }
 .mappingRow.current {
-  background: #332029;
-  border-color: #e9455a;
+  background: var(--soft);
+  border-color: var(--edge);
 }
 .mappingRow.invalid {
   border-color: #ff983d;
@@ -770,7 +773,7 @@ dialog:has(#mappingForm) {
   background: #7d7988;
 }
 #mappingDots .chosen {
-  background: #ff445e;
+  background: var(--red);
 }
 .layer .grow {
   flex: 1;
@@ -1022,22 +1025,6 @@ nav button {
   font-size: 11px;
 }
 
-.advancedToggle {
-  color: #cfd0dc;
-  font-weight: 600;
-  width: 100%;
-  scroll-margin-top: 12px;
-  background: #202027;
-  padding: 9px 10px;
-}
-.advancedToggle[aria-expanded="true"] {
-  color: #fff;
-  background: #2b2c35;
-}
-.advancedToggle svg {
-  width: 15px;
-  height: 15px;
-}
 #advancedEffects:not([hidden]) {
   display: flex;
   flex-direction: column;
@@ -1055,5 +1042,44 @@ nav button {
   padding-top: 14px;
 }
 .curve{width:100%;height:100px;cursor:crosshair;background:repeating-linear-gradient(90deg,#ffffff0c 0 1px,transparent 1px 10%),repeating-linear-gradient(0deg,#ffffff0c 0 1px,transparent 1px 25%),#131419;border-radius:8px}
-.node,.fileDrop{display:grid;gap:8px;padding:10px;border:1px solid #393940;border-left:3px solid #ed3754;border-radius:8px;background:#19191f}
-.node+.node:before{content:'↓';color:#ff6178}.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;overflow:auto;max-height:55vh}.gallery button{display:grid;height:auto;white-space:normal;font-size:11px;padding:7px;gap:6px}.gallery canvas{width:100%;height:28px;position:static;border-radius:4px}.fileDrop input{max-width:100%}
+.node,.fileDrop{display:grid;gap:8px;padding:10px;border:1px solid #393940;border-left:3px solid var(--edge);border-radius:8px;background:#19191f}
+.node+.node:before{content:'↓';color:var(--bright)}.gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;overflow:auto;max-height:55vh}.gallery button{display:grid;height:auto;white-space:normal;font-size:11px;padding:7px;gap:6px}.gallery canvas{width:100%;height:28px;position:static;border-radius:4px}.fileDrop input{max-width:100%}
+
+/* Settings */
+.prefs {width:100%;max-width:980px;margin:auto;container-type:inline-size}
+.prefNav,.prefActions {display:flex;gap:8px}
+.prefNav {position:sticky;top:-24px;padding:18px 0;margin-top:-18px;background:var(--bg);z-index:2}
+.prefNav button {padding:9px 16px;font-size:14px;color:#c7c7d1;border-color:transparent;background:transparent}
+.prefNav button:hover {background:#25252e}
+.prefNav button[aria-pressed=true] {background:var(--red);color:var(--ink)}
+.prefNav button:last-child {margin-left:auto}
+.prefs section {background:#19191f;border:1px solid var(--line);border-radius:13px;margin-bottom:20px;padding:0 22px;display:block}
+.prefs h2 {display:flex;align-items:center;gap:10px;font-size:18px;letter-spacing:-.3px;margin:0;padding:19px 0;color:white}
+.prefs h2 svg {color:var(--bright);width:20px;height:20px}
+.prefRow {display:flex;align-items:center;justify-content:space-between;gap:20px;border-top:1px solid #303039;padding:15px 0;min-height:58px;font-size:15px;font-weight:550;line-height:1.4}
+.prefRow small {display:block;color:#bcbcc9;font-size:13px;font-weight:400;margin-top:4px;line-height:1.45;max-width:66ch}
+.prefRow select {width:185px;flex:none;font-size:14px}
+.prefRow input[type=checkbox] {appearance:none;border:none;border-radius:16px;width:42px;height:24px;background:#535360;margin:0;padding:3px}
+.prefRow input[type=checkbox]:before {content:"";display:block;width:18px;height:18px;border-radius:50%;background:white}
+.prefRow input:checked {background:var(--red)}
+.prefRow input:checked:before {margin-left:auto;background:var(--ink)}
+.prefSlider {display:flex;align-items:center;width:32%;min-width:180px;gap:12px;flex:none}
+.prefSlider input {width:100%;margin:0}
+.prefSlider output {min-width:62px;font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+.prefActions {justify-content:flex-end;padding-bottom:22px}
+.prefs #stats {display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:15px;color:var(--mute)}
+.prefs #stats .row {background:#24242d;border-radius:8px;padding:12px;flex-direction:column;align-items:start;gap:5px;color:#ccc}
+.prefs #stats .spacer {display:none}
+.prefs #stats span {font-size:19px;font-weight:600;color:white}
+.prefs #stats .note {grid-column:1/-1;padding:0;background:none}
+@media(max-width:1050px){.prefNav{top:-12px}}
+@container(max-width:680px){
+ .prefNav {gap:3px;flex-wrap:wrap}
+ .prefNav button {font-size:13px;padding:8px}
+ .prefs section {padding:0 14px}
+ .prefRow {gap:10px}
+ .prefs #stats {grid-template-columns:repeat(2,1fr)}
+}
+
+.prefRow input[type=color]{width:70px;height:36px;padding:2px;cursor:pointer}
+nav button.active{box-shadow:inset 3px 0 var(--red)}
