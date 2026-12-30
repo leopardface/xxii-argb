@@ -8,9 +8,15 @@ Choose the Setup EXE or extract the complete Win64 ZIP. Select **Settings → Up
 
 **Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-## 0.11.0 beta 2
+## 0.13.0 beta 1
 
-Settings now groups controls into five tabs. Set the highlight colour under General → Appearance. Advanced Effects and Creative Studio have their own sidebar pages.
+Settings > Integrations lists nine optional adapters. Install only the ones you use. The new adapters are SteelSeries GameSense, Cooler Master legacy v28, WLED, Govee LAN and Philips Hue. Gigabyte, MSI, Logitech and Windows Dynamic Lighting remain optional. See SDK/Connections.txt for requirements, model limits and setup.
+
+Devices > Identify all tests mapped outputs in sequence. Check conflicts lists potential conflicts, installed SDK files and USB revisions. Layout > LED lets you cap selected LEDs. Controller calibration can be reset. Profiles can restore the previous profile on game focus loss. Static background rendering sleeps until an input changes. Hardware keepalives and the Stream Deck listener remain active.
+
+Settings > General > Recover restores the automatic previous-session backup with live output paused. Export a separate backup before upgrading. Adapter files are verified against the exact build. Update an outdated adapter individually in Integrations.
+
+Settings now groups controls into six tabs. Set the highlight colour under General → Appearance. Advanced Effects and Creative Studio have their own sidebar pages.
 
 See [CREATIVE.txt](CREATIVE.txt) for low disk settings, controller limits, calibration, optional local events, media layers and keyframes.
 
@@ -19,3 +25,5 @@ Twelve new effects include Matrix Digital Rain, Plasma Ball, Ocean Simulation, P
 ## Build
 
 Use 64-bit Windows, Rust stable and Visual Studio C++ build tools. Run Build.cmd for the bundled editor. To rebuild from UI sources, install Node 22, run npm ci inside studio-ui and run npm run build and npm test. To change motion kernels, install the wasm32-unknown-unknown Rust target and run node wasm.cjs in studio-ui before the UI build. Keep both DLLs beside the executable. Use NSIS 3 to package installer.nsi.
+
+Use Build.cmd to build the four adapters before the executable. Keep the files in adapter-stage paired with that build. Only matching adapter files pass verification.

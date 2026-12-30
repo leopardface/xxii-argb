@@ -3,7 +3,7 @@ $ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $repo = 'leopardface/xxii-argb'
-$current = '0.11.0-beta.2'
+$current = '0.13.0-beta.1'
 $auto = $env:XXII_CHANNEL -like 'auto-*'
 $beta = $env:XXII_CHANNEL -like '*beta'
 function Rank($tag) {

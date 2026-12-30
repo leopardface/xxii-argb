@@ -52,6 +52,31 @@ fn log(root: &Path, msg: &str) {
         let _ = writeln!(f, "{:?} {}", std::time::SystemTime::now(), msg);
     }
 }
+fn lighting_processes()->Vec<(String,u32)>{
+ use windows::Win32::System::Diagnostics::ToolHelp::*;
+ let mut apps=Vec::new();
+ unsafe{
+  if let Ok(h)=CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS,0){
+   let mut e=PROCESSENTRY32W::default();
+   e.dwSize=std::mem::size_of::<PROCESSENTRY32W>() as u32;
+   let mut ok=Process32FirstW(h,&mut e);
+   while ok.is_ok(){
+    let name=String::from_utf16_lossy(&e.szExeFile).trim_end_matches(char::from(0)).to_ascii_lowercase();
+    if ["signalrgb.exe","lightingservice.exe","icue.exe","lghub.exe","rgbfusion.exe","mysticlight.exe","l-connect 3.exe","nzxt cam.exe","polychromergb.exe","ngenuity.exe","steelseriesgg.exe","razersynapse.exe","masterplusapp.exe","tt rgb plus.exe","armourycrate.exe"].contains(&name.as_str()){apps.push((name,e.th32ProcessID))}
+    ok=Process32NextW(h,&mut e);
+   }
+   let _=CloseHandle(h);
+  }
+ }
+ apps.sort();apps
+}
+fn diagnostics()->V{
+ let mut apps:Vec<_>=lighting_processes().into_iter().map(|v|v.0).collect();
+ apps.dedup();
+ let sdk=std::env::current_exe().unwrap_or_default().with_file_name("SDK");
+ let files:Vec<_>=["GLedApi.dll","MysticLight_SDK_x64.dll","LogitechLedEnginesWrapper.dll","SDKDLL.dll","huebridge_cacert.pem"].into_iter().filter(|f|sdk.join(f).is_file()).collect();
+ json!({"apps":apps,"files":files,"usb":unsafe{usb::revisions()}})
+}
 fn command(name: &str) -> Command {
     let mut c = Command::new(
         PathBuf::from(std::env::var_os("SystemRoot").unwrap())
@@ -159,7 +184,7 @@ unsafe fn cursor() -> [f64; 2] {
         p.y as f64 / GetSystemMetrics(SM_CYSCREEN).max(1) as f64,
     ]
 }
-fn configure(hub: &Shared, v: &V, offline: bool) {
+fn configure(addons:&[&str;9],hub: &Shared, v: &V, offline: bool, workers:&mut Vec<std::thread::JoinHandle<()>>) {
     if offline {
         return;
     }
@@ -188,6 +213,18 @@ fn configure(hub: &Shared, v: &V, offline: bool) {
     h.usb_only = usb_only;
     h.usb = usb;
     h.enabled = en;
+    workers.retain(|handle| !handle.is_finished());
+    for (i,key) in ["fusionHz","msiHz","logiHz","winHz","steelHz","wledHz","goveeHz","hueHz","cmHz"].iter().enumerate(){
+        let x=&mut h.extra[i];
+        x.enabled=addons[i]=="installed" && v["adapterRevision"]==1 && v["live"]==true && v["vendors"][3+i]==true;
+        x.keyboard=i==2 && v["logiKeyboard"]==true;
+        x.rate=v[*key].as_u64().unwrap_or(if i==1{10}else{0}).min(60); if i==0{x.rate=x.rate.clamp(5,10);}
+        if i==4{x.rate=5;} if i==6||i==7{x.rate=2;}
+        if x.enabled && !x.running{
+            x.running=true;
+            workers.push(crate::extra::start(i,hub.clone()));
+        }
+    }
     h.extended = ext;
     h.retry = v["retry"] == true;
     h.rates = ["razerHz", "auraHz", "cueHz"].map(|k| v[k].as_u64().unwrap_or_default().min(60));
@@ -196,7 +233,7 @@ fn configure(hub: &Shared, v: &V, offline: bool) {
 fn frame(hub: &Shared, v: &V) {
     let mut h = hub.lock().unwrap();
     let mut f = std::collections::HashMap::new();
-    for map in h.maps.iter().flat_map(|m| m.iter()) {
+    for map in h.maps.iter().chain(h.extra.iter().map(|x|&x.maps)).flat_map(|m| m.iter()) {
         if let Some(arr) = v[&map.key].as_array().filter(|a| a.len() == map.pts.len()) {
             let colors = arr
                 .iter()
@@ -215,12 +252,13 @@ fn frame(hub: &Shared, v: &V) {
 fn status(hub: &Shared) -> V {
     let h = hub.lock().unwrap();
     let mut outputs = vec![];
-    for (i, list) in h.maps.iter().enumerate() {
+    for (i, list) in h.maps.iter().chain(h.extra.iter().map(|x|&x.maps)).enumerate() {
         for (j, m) in list.iter().enumerate() {
             outputs.push(json!({"key":m.key,"name":m.name,"vendor":i,"index":j,"n":m.pts.len(),"kind":m.kind}));
         }
     }
-    json!({"outputs":outputs,"status":h.status,"counts":h.detected})
+    let states:Vec<_>=h.status.iter().chain(h.extra.iter().map(|x|&x.status)).collect();
+    json!({"outputs":outputs,"status":states,"counts":h.detected})
 }
 // Loopback-only IPC; no heartbeat or command files.
 fn deck_server(state: Arc<Mutex<V>>, proxy: tao::event_loop::EventLoopProxy<String>) {
@@ -337,6 +375,9 @@ pub fn run() {
     let clock = Instant::now();
     let event_loop = tao::event_loop::EventLoopBuilder::<String>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    let addon_proxy=event_loop.create_proxy();
+    let mut addons=crate::addons::states();
+    let mut busy=false;
     let update_proxy = event_loop.create_proxy();
     let deck_state = Arc::new(Mutex::new(V::Null));
     if !offline {
@@ -469,6 +510,13 @@ pub fn run() {
     let mut sleep_requested = false;
     let mut due = clock;
     let mut budget = Duration::ZERO;
+    let mut last_tick=std::time::SystemTime::now();
+    let mut idle=false;
+    let mut last_fg=None;
+    let mut fade:Option<(Instant,Pixels,V)>=None;
+    let mut diagnostic_busy=false;
+    let mut watch_at=clock;
+    let mut known_services=std::collections::HashMap::new();
     event_loop.run(move|event,_,control|{
  *control=ControlFlow::WaitUntil(next);
  let _keep=&tray;
@@ -494,18 +542,39 @@ pub fn run() {
           if project!=data["project"] {project=data["project"].clone();pending=Some(Instant::now());}
           active=data["active"].as_u64().unwrap_or_default() as usize;
           if out["frame"].is_object(){frame(&hub,&out["frame"]);}
-          engine=Some(runtime);
+          idle=out["idle"]==true;fade=None;last_fg=None;engine=Some(runtime);
           editor.borrow_mut().take();
           due=Instant::now();
           meter=crate::performance::Meter::default();
        }else{log(&root,"Headless initialisation failed, keeping WebView2 active");}
     }
  },
- "ready"=>{ready=true;prev=V::Null;last_visible=None;slow=Instant::now();send(json!({"init":true,"reopened":!first_open,"active":active,"room":room.as_ref().map(|r|r.snapshot()),"offline":offline,"project":project,"legacy":legacy,"models":hw}));let start=first_open;first_open=false;if start&&project["settings"]["startMin"]==true&&!offline{if tray_settings.minimize {window.set_visible(false)}else{window.set_minimized(true)}}},
+ "recover"=>send(json!({"recovery":read(&file.with_file_name("studio.previous.json")).as_object().cloned().unwrap_or_default()})),
+ "diagnostics" if !offline && !diagnostic_busy=>{
+    diagnostic_busy=true;let proxy=addon_proxy.clone();
+    std::thread::spawn(move||{let _=proxy.send_event(json!({"cmd":"diagnosed","data":diagnostics()}).to_string());});
+ },
+ "diagnosed"=>{diagnostic_busy=false;send(json!({"diagnostics":v["data"]}));},
+ "adapter" if !offline && !busy=>{
+    let data=&v["data"];
+    let Some(i)=data["id"].as_u64().filter(|&i|i<9).map(|i|i as usize) else{return};
+    let action=data["action"].as_str().unwrap_or("").to_owned();
+    let xbusy={let h=hub.lock().unwrap();h.extra[i].running || h.extra[i].enabled};
+    if xbusy && !matches!(action.as_str(),"folder"|"vendor"){send(json!({"addons":addons,"adapterMessage":"Turn off this adapter and wait for it to disconnect."}));return}
+    busy=true;
+    let proxy=addon_proxy.clone();
+    let input=data["input"].as_str().unwrap_or("").to_owned();
+    std::thread::spawn(move||{
+      let msg=crate::addons::change(i,&action,&input).map(str::to_owned).unwrap_or_else(|e|e);
+      let _=proxy.send_event(json!({"cmd":"adapterDone","message":msg}).to_string());
+    });
+ },
+ "adapterDone" if busy=>{busy=false;addons=crate::addons::states();send(json!({"addons":addons,"adapterMessage":v["message"]}));},
+ "ready"=>{ready=true;prev=V::Null;last_visible=None;slow=Instant::now();send(json!({"init":true,"addons":addons,"sizes":crate::addons::sizes(),"addonBusy":busy,"reopened":!first_open,"active":active,"room":room.as_ref().map(|r|r.snapshot()),"offline":offline,"project":project,"legacy":legacy,"models":hw}));let start=first_open;first_open=false;if start&&project["settings"]["startMin"]==true&&!offline{if tray_settings.minimize {window.set_visible(false)}else{window.set_minimized(true)}}},
  "frame"|"save"|"config"|"status" if engine.is_some()=>{},
  "room"=>if let Some(r)=room.as_mut(){let reply=r.command(&v["data"]);send(json!({"room":r.snapshot(),"roomReply":reply}));},
  "save"=>{if v["data"]["schema"]==1 && project!=v["data"] {project=v["data"].clone();pending=Some(Instant::now()+Duration::from_millis(1500))}},
- "config"=>{prefs=v["data"].clone();tray_settings=crate::tray_settings::TraySettings::read(&prefs,tray.is_some()&&!offline);configure(&hub,&prefs,offline);},
+ "config"=>{prefs=v["data"].clone();tray_settings=crate::tray_settings::TraySettings::read(&prefs,tray.is_some()&&!offline);configure(&addons,&hub,&prefs,offline,&mut workers);},
  "frame" if !offline=>frame(&hub,&v["data"]),
  "status"=>{let mut state=deck_state.lock().unwrap();if *state!=v["data"]{*state=v["data"].clone();}},
  "signal" if ready && !offline && prefs["events"]==true=>send(json!({"signal":v["data"]})),
@@ -534,12 +603,31 @@ pub fn run() {
  let combo=!offline&&prefs["hotkey"]==true&&down(17)&&down(16)&&down(121);
  if combo&&!hot{commands.push("toggle".into())}hot=combo;
  if !commands.is_empty(){send(json!({"commands":commands}))}
+ if !offline && prefs["retry"]==true && last_tick.elapsed().is_ok_and(|d|d>Duration::from_secs(5)){hotplug=true;devices_at=now+Duration::from_millis(1200);}
+ last_tick=std::time::SystemTime::now();
  if watcher.as_ref().is_some_and(|w|w.dirty()){hotplug=true;devices_at=now+Duration::from_millis(900);}
  if !offline && (hotplug||watcher.is_none()) && now>=devices_at{
     devices_at=now+Duration::from_secs(60);
     let found=unsafe{usb::models()};
     if hw!=found||hotplug{hw=found;send(json!({"models":hw}));if prefs["retry"]==true{let mut h=hub.lock().unwrap();h.rev=h.rev.wrapping_add(1);}}
     hotplug=false;
+ }
+ if !offline && now>=watch_at {
+   watch_at=now+Duration::from_secs(8);
+   let names=["razersynapse.exe","lightingservice.exe","icue.exe","rgbfusion.exe","mysticlight.exe","lghub.exe","","steelseriesgg.exe","","","","masterplusapp.exe"];
+   let active=|i:usize|prefs["retry"]==true && prefs["live"]==true && prefs["vendors"][i]==true && !names[i].is_empty();
+   if (0..names.len()).any(active) {
+     let found=lighting_processes();
+     let mut restart=false;
+     for (i,name) in names.iter().enumerate(){
+       if !active(i){known_services.remove(name);continue}
+       let pid=found.iter().find(|(n,_)|n==name).map(|v|v.1);
+       if let Some(previous)=known_services.insert(*name,pid){
+         restart|=pid.is_some()&&pid!=previous;
+       }
+     }
+     if restart{let mut h=hub.lock().unwrap();h.rev=h.rev.wrapping_add(1);}
+   }else{known_services.clear()}
  }
  if now>=slow{
 
@@ -550,12 +638,12 @@ pub fn run() {
  let fg=if prefs["auto"]==true||dashboard{unsafe{foreground()}}else{None};
  let gamefps=if prefs["showFps"]==true||dashboard&&prefs["autoGaming"]!=false{crate::fps::foreground()}else{None};
  if prefs["showFps"]==true{send(json!({"gameFps":gamefps}))}
- if prefs["auto"]==true{send(json!({"app":fg}))}
+ if prefs["auto"]==true{if last_fg!=fg{last_fg=fg.clone();send(json!({"app":fg}))}}else{last_fg=None}
  if engine.is_none() && window.is_visible() && !window.is_minimized(){
    let linked=fg.as_deref().is_some_and(|exe|project["profiles"].as_array().is_some_and(|ps|ps.iter().any(|p|p["exe"].as_str().is_some_and(|v|v.eq_ignore_ascii_case(exe)))));
    let game=prefs["autoGaming"]!=false&&(linked||gamefps.is_some());
    let (cpu,ram,gpu)=meter.sample();
-   let ms=hub.lock().unwrap().latency;
+   let ms:Vec<_>={let h=hub.lock().unwrap();h.latency.into_iter().chain(h.extra.iter().map(|x|x.latency)).collect()};
    send(json!({"stats":{"game":game,"cpu":cpu,"ram":ram,"gpu":gpu,"ms":ms}}));
  }
  }
@@ -588,18 +676,28 @@ pub fn run() {
  }
  if let Some(run)=engine.as_ref(){
     let now=Instant::now();
-    let paint=now>=due;
     let mut items=inbox.take();
+    let wake=items.iter().any(|v|["commands","app","hardware","signal"].iter().any(|k|v.get(*k).is_some()));
+    let paint=wake||(!idle||fade.is_some())&&now>=due;
     if paint{
         due=now+budget.max(Duration::from_secs_f64(1./prefs["fps"].as_f64().unwrap_or(30.).clamp(5.,60.)));
         items.push(V::Null);
     }
-    next=next.min(due);
+    if !idle||fade.is_some(){next=next.min(due);}
     *control=ControlFlow::WaitUntil(next);
     for item in items{
        let v=if item.is_null(){run.step(&json!({}),true)}else{run.step(&item,false)};
        if let Some(v)=v{
-         if v["frame"].is_object(){frame(&hub,&v["frame"])}
+         if let Some(flag)=v["idle"].as_bool(){idle=flag;}
+         if v["save"].is_object(){
+           if v["save"]["on"]!=true{fade=None}
+           else if project["slot"]!=v["save"]["slot"] && prefs["transition"].as_u64().unwrap_or(0)>0{
+             fade=hub.lock().unwrap().frame.clone().map(|old|(now,old,V::Null));
+           }
+         }
+         if v["frame"].is_object() {
+           if let Some((_,_,target))=fade.as_mut(){*target=v["frame"].clone()}else{frame(&hub,&v["frame"])}
+         }
          if v["status"].is_object(){*deck_state.lock().unwrap()=v["status"].clone();}
          if v["save"].is_object()&&project!=v["save"]{project=v["save"].clone();pending=Some(now+Duration::from_millis(1500));}
          if let Some(i)=v["active"].as_u64(){active=i as usize;}
@@ -608,12 +706,29 @@ pub fn run() {
        }else{window.set_visible(true);window.set_minimized(false);break;}
     }
     if paint{
+       if let Some((start,old,target))=&fade {
+         let ratio=now.duration_since(*start).as_secs_f64()*1000./prefs["transition"].as_f64().unwrap_or(1.).clamp(1.,2500.);
+         if ratio>=1.{if target.is_object(){frame(&hub,target)}fade=None;}
+         else if target.is_object(){
+           let mut blended=target.clone();
+           for (key,colors) in blended.as_object_mut().unwrap(){
+             if let (Some(prev),Some(arr))=(old.get(key),colors.as_array_mut()){
+               for (src,pixel) in prev.iter().zip(arr){
+                 let mut bytes=(pixel.as_u64().unwrap_or_default() as u32).to_be_bytes();
+                 for j in 0..3{bytes[1+j]=(src[j] as f64*(1.-ratio)+bytes[1+j] as f64*ratio).round() as u8;}
+                 *pixel=V::from(u32::from_be_bytes(bytes));
+               }
+             }
+           }
+           frame(&hub,&blended);
+         }
+       }
        let cap=prefs["cpuBudget"].as_f64().unwrap_or(100.).clamp(5.,100.);
        budget=now.elapsed().mul_f64(100./cap).min(Duration::from_millis(250));
     }
     if visible&&!exit{
        match open_editor(&window,&root){
-         Ok(view)=>{editor.replace(Some(view));engine=None;ready=false;inbox.borrow_mut().clear();sleep_requested=false;}
+         Ok(view)=>{editor.replace(Some(view));engine=None;last_fg=None;fade=None;ready=false;inbox.borrow_mut().clear();sleep_requested=false;}
          Err(e)=>{log(&root,&format!("Could not reopen Studio {e}"));window.set_visible(false);}
        }
     }

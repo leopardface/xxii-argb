@@ -299,13 +299,20 @@ function persist() {
   saveTimer = setTimeout(() => send("save", S), 45);
 }
 const hz = () => S.settings.fps;
-let walk=null,estimate=0;
+let sequence=null,walk=null,estimate=0;
 let autoGaming=false, latestStats=null;
 let hostVisible = true, previewDirty = true, lastPreview = -Infinity;
 const previewVisible = () => hostVisible && !document.hidden;
 const previewHz = () => autoGaming || S.settings.gaming ? 15 : Number(S.settings.previewFps || 30);
 document.addEventListener("visibilitychange", () => { previewDirty = true; });
 function refresh(data = true) {
+  const opts=S.settings;
+  if(opts.adapterRevision!==1){
+    opts.vendors=opts.vendors.slice(0,3);
+    opts.adapterRevision=1;
+  }
+  if(!live||!S.on)sequence=null;
+  if(!offline)for(let j=3;j<opts.vendors.length;j++)if(addons[j-3]!=="installed")opts.vendors[j]=false;
   ensureMat(S);
   labelMat();
 
@@ -432,8 +439,21 @@ function boundFrame() {
   // Never leave a stale frame on an assigned output with conflicting addresses.
   for (const o of hw.outputs)
     if (invalid.has(o.key)) out[o.key] = Array(o.n).fill(0);
+  applyCaps(out);
   estimate=limit(out,S.settings.watts);
   return { out, conflicts, invalid };
+}
+function applyCaps(out){
+ for(const p of pos){
+  const cap=p.d.caps?.[p.i];if(!Number.isFinite(cap))continue;
+  const a=out[p.d.out];if(!a)continue;
+  const max=Math.round(clamp(cap,0,100)*255/100);
+  for(const j of [p.idx,...(p.extra||[])]){
+   const k=p.d.start+j,c=a[k];if(!c)continue;
+   const r=c>>16,g=c>>8&255,b=c&255,peak=Math.max(r,g,b);
+   if(peak>max)a[k]=Math.round(r*max/peak)*65536+Math.round(g*max/peak)*256+Math.round(b*max/peak);
+  }
+ }
 }
 let fpsAt = 0,
   frames = 0,
@@ -452,7 +472,7 @@ function tick() {
     frameRate = live ? hz() : S.settings.gaming ? 15 : 24;
   if (t - last < 0.97 / frameRate) return;
   if (
-    !walk && !dirty && !(previewDirty && previewVisible() && !$("#work").hidden) &&
+    !sequence && !walk && !dirty && !(previewDirty && previewVisible() && !$("#work").hidden) &&
     ((!live || !S.settings.vendors.some(Boolean)) || ((!S.on || profile().layers.every(l=>!l.on||(!timed(l)&&[0,30].includes(l.mode)))) && !mappingPreview && !tick.pulsing && performance.now()>=pulseUntil)) &&
     !tick.test &&
     t >= testEnd &&
@@ -535,7 +555,7 @@ function tick() {
     )
       out[testingKey].fill(0x605030);
     if (mappingPreview && S.on) {
-      for (const o of hw.outputs) out[o.key] = Array(o.n).fill(0);
+      for (const o of hw.outputs) if(o.vendor<3||out[o.key])out[o.key] = Array(o.n).fill(0);
       const o = hw.outputs.find((o) => o.key === mappingPreview.key);
       if (o)
         for (
@@ -545,6 +565,16 @@ function tick() {
         )
           out[o.key][i] = 0x807050;
     }
+    if(sequence){
+      const index=Math.floor((performance.now()-sequence.start)/1300);
+      if(page!==3||!S.on||index>=sequence.list.length){sequence=null;if(page===3)pagesUI()}
+      else{
+        const current=sequence.list[index];
+        for(const key in out)out[key].fill(key===current.key&&!invalid.has(key)?0x504030:0);
+        if(sequence.index!==index){sequence.index=index;toast((index+1)+" / "+sequence.list.length+" · "+current.name)}
+      }
+    }
+    if(sequence||mappingPreview||performance.now()<pulseUntil){applyCaps(out);limit(out,S.settings.watts)}
     send("frame", out);
   }
   previewDirty ||= dirty;
@@ -1191,7 +1221,7 @@ function ui() {
     (S.on ? "on" : "off") +
     "</span></button>" +
     nav(6) +
-    "<small>0.11.0   ·   BETA 2</small>";
+    "<small>0.13.0   ·   BETA 1</small>";
   $("header").innerHTML =
     "<h1>" +
     (page === 0 ? "Overview" : pages[page]) +
@@ -1408,7 +1438,7 @@ function pcOutputs() {
   return hw.outputs.filter((o) => isGpu(o) || portOf(o));
 }
 function pcOptions() {
-  const os = pcOutputs();
+  const os = page===8 ? hw.outputs.filter(o=>o.vendor>=3||isGpu(o)||portOf(o)) : pcOutputs();
   let rows = os
     .map((o) => {
       const i = hw.outputs.indexOf(o),
@@ -1943,6 +1973,7 @@ function panel() {
         h("Calibration"),
         field("Channel order",pick("d.order",["RGB","RBG","GRB","GBR","BRG","BGR"].map(k=>[k,k]),d.order||"RGB")),
         ...["red","green","blue"].map(k=>range("d."+k,k.toUpperCase(),d[k]??100)),
+        btn("resetChannels","Reset calibration"),
         btn("walk","Walk LEDs in order","Focus"),
         note("One white LED every half second. Use LED tools to correct addresses. Press again to stop."),
         note(
@@ -1951,6 +1982,10 @@ function panel() {
             : "Enable a vendor in Devices to see its outputs.",
         ),
       );
+      if(tools==="LED"&&leds.size){
+        const first=pos.find(p=>leds.has(p.key));
+        content+=sect(range("cap.level","Selected LED brightness limit",first?.d.caps?.[first.i]??100),note("Applies to all selected LEDs. Set 100% to clear the limit."));
+      }
       if (tools === "LED" && leds.size === 1) {
         let p = pos.find((p) => leds.has(p.key));
         if (p && p.d === d)
@@ -2076,9 +2111,29 @@ function matPanel() {
     ),
   );
 }
-let prefsTab=0;
+let prefsTab=0, adapterSizes=[], diagnostics=null, addons=Array(9).fill("missing"), addonBusy=false, addonMessage="";
+function adapterRequest(action,id,input=""){
+ if(offline||addonBusy)return;
+ addonBusy=true;
+ addonMessage=action==="download"?"Downloading and checking the adapter…":"Working…";
+ pagesUI();
+ send("adapter",{action,id,input});
+}
+function importAdapter(id){
+ const file=document.createElement("input");
+ file.type="file";file.accept=".dll";
+ file.onchange=()=>{
+  const f=file.files[0];if(!f)return;
+  if(f.size>5242880)return toast("Adapter file is too large");
+  const reader=new FileReader();
+  reader.onload=()=>adapterRequest("install",id,reader.result.split(",")[1]);
+  reader.onerror=()=>toast("File could not be read");
+  reader.readAsDataURL(f);
+ };
+ file.click();
+}
 function preferences(s){
-  const tabs=["General","Lighting","Performance","Canvas","Updates"];
+  const tabs=["General","Lighting","Performance","Canvas","Integrations","Updates"];
   const bar='<div class="prefNav" role="group" aria-label="Settings categories">'+tabs.map((name,i)=>
     '<button data-a="pref:'+i+'" aria-pressed="'+(i===prefsTab)+'">'+name+'</button>').join("")+'</div>';
   const group=(name,icon,...rows)=>'<section><h2>'+ic(icon)+name+'</h2>'+rows.join("")+'</section>';
@@ -2101,6 +2156,7 @@ function preferences(s){
       group("Workspace","Save",
         line("Layout and profiles",btn("export","Back up","Save"),"Save a copy of your layout, profiles and LED mappings."),
         line("Restore a backup",btn("import","Restore","Upload"),"Replaces your project and pauses live output."),
+        offline?"":line("Previous session",btn("recover","Recover"),"Restores the automatic backup from before the first change this session."),
         line("Settings and logs",btn("folder","Open folder")))+
       '<div class="prefActions">'+btn("tray","Hide in tray")+btn("quit","Exit Studio","Power")+'</div>';
       break;
@@ -2108,10 +2164,10 @@ function preferences(s){
       body=group("Lighting output","Lightbulb",
         offline?note("Hardware is disabled in offline preview."):sw("live","Live output","Send colours to enabled controllers.",live),
         slider("fps","Lighting refresh rate",60,5," FPS"),
-        sw("retry","Reconnect on failure"),
+        sw("retry","Reconnect on failure","Retry failed connections and rescan after system sleep or a device change."),
         sw("events","Local event lighting","Use an Event node with an adapter from the Integrations folder."))+
       group("Controller limits","Cpu",
-        ...["razerHz","auraHz","cueHz"].map((key,i)=>choice(key,["Razer","ASUS Aura","Corsair iCUE"][i],[[0,"Follow lighting rate"],...[5,10,15,20,30,45,60].map(n=>[n,n+" FPS"])],s[key]||0,hw.status[i]?.[0]?"Connected":"Offline")),
+        ...["razerHz","auraHz","cueHz","fusionHz","msiHz","logiHz","winHz","steelHz","wledHz","goveeHz","hueHz","cmHz"].map((key,i)=>[7,9,10].includes(i)||i>=3&&addons[i-3]!=="installed"?"":choice(key,["Razer","ASUS Aura","Corsair iCUE",...integrations.map(x=>x[0])][i],i===3?[[5,"5 FPS"],[10,"10 FPS"]]:[[0,"Follow lighting rate"],...[5,10,15,20,30,45,60].map(n=>[n,n+" FPS"])],s[key]??(i===3?5:i===4?10:0),hw.status[i]?.[0]?"Connected":"Offline")),
         slider("watts","Estimated power cap",150,0," W","0 W disables the limit. Assumes 0.3 W per white LED. Check your controller rating.",s.watts||0));
       break;
     case 2:
@@ -2125,6 +2181,7 @@ function preferences(s){
         sw("disableGpu","Disable GPU acceleration","Restart Studio to apply this change."))+
       group("Background rendering","Layers",
         sw("headless","Unload editor when minimised","Lighting and Stream Deck stay active. Reopening clears undo history.",s.headless!==false),
+        sw("idleSleep","Sleep on static colours","Pause background frame generation until lighting changes. Stream Deck remains available.",s.idleSleep!==false),
         sw("separate","Separate rendering process","Runs while the editor is unloaded. Leave off to minimise overhead."),
         slider("cpuBudget","Background work budget",100,5,"%","Lower values can reduce lighting FPS.",s.cpuBudget??100));
       break;
@@ -2136,12 +2193,101 @@ function preferences(s){
         line("Restore PC layout",btn("reset","Restore layout"),"Resets the arrangement and clears hardware assignments."));
       break;
     case 4:
+      body=group("Optional RGB adapters","Radio",
+        line("Controller diagnostics",btn("diagnostics","Check now"),"Check SDK files, USB revision numbers and possible conflicts."),diagnostics?diagnosticPanel():"",
+        note("Install only what you use. Choose one provider per device. After enabling, open Devices to map outputs."),
+        note(offline?"Open the desktop app to install adapters.":esc(addonMessage||"Downloads come from this version’s GitHub release. Install file accepts a matching XXII adapter DLL.")),
+        ...integrations.map(([name,desc],i)=>{
+          const state=addons[i], installed=state==="installed", enabled=installed&&s.vendors[i+3];
+          const label=({installed:"Installed",missing:"Not installed",outdated:"Replace for this version",unavailable:"Unavailable in this build"})[state];
+          const tools=offline||addonBusy||state==="unavailable"?"":row(
+            installed?toggle("vendor."+(3+i),"Enable",!!enabled):btn("download:"+i,state==="outdated"?"Update":"Download","Download","primary")+btn("install:"+i,"Install file"),
+            state!=="missing"&&!enabled?btn("remove:"+i,"Remove"):"",
+            installed&&!enabled&&i>=5&&i<=7?btn("setupAdapter:"+i,"Configure"):"",
+            i<3?btn("vendor:"+i,"Vendor SDK"):"");
+          return '<div class="sdkLine"><div><b>'+name+'</b> · '+label+(adapterSizes[i]?' · 0.13.0 β1 · '+(adapterSizes[i]/1048576).toFixed(2)+' MB':'')+'<small>'+esc(desc)+'</small>'+
+            (i===2&&enabled?toggle("s.logiKeyboard","Per-key keyboard mode · 21 × 6",s.logiKeyboard):"")+
+            (enabled?'<div class="sdkMessage">'+esc(!live?"Live output paused":hw.status[i+3]?.[1]||"Waiting for SDK…")+'</div>':"")+
+            '</div>'+tools+'</div>';
+        }),
+        '<details><summary>Other brands · compatible outputs</summary>'+note("These routes use an existing connection. They do not install or access the manufacturer’s software.")+
+          routes.map(([name,desc],i)=>line(name,btn("routeVendor:"+i,"Find outputs"),desc)).join("")+'</details>',
+        line("Vendor libraries",offline||addonBusy?"":btn("folder:0","Open SDK folder"),"Place official x64 vendor DLLs here, then rescan in Devices. Disable an adapter before removing it."));
+      break;
+    case 5:
       body=group("Software updates","Download",
-        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.11.0 beta 2"),
+        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.13.0 beta 1"),
         choice("channel","Update channel",[["stable","Stable"],["beta","Beta"]],s.channel,"Choose Beta to receive prereleases."),
         sw("updates","Check at startup"));
   }
   return '<div class="prefs">'+bar+body+'</div>';
+}
+function diagnosticPanel(){
+ const {apps,files,usb}=diagnostics;
+ return '<div class="sdkMessage">'+[
+ "Possible conflicts · "+(apps.join(", ")||"No known competing programs detected"),
+ "SDK files present · "+(files.join(", ")||"None of the optional SDK files found"),
+ "USB device revisions · "+(usb.join(", ")||"No supported HID revision reported"),
+ "A running process alone does not prove a conflict. USB revision values may differ from firmware versions."
+ ].map(t=>"<p>"+esc(t)+"</p>").join("")+"</div>";
+}
+const routes=[
+ ["ASRock Polychrome","Use Chroma Link after enabling compatible Chroma Connect sync, or select a Windows lighting endpoint."],
+ ["Lian Li L-Connect","For a wired controller with motherboard sync enabled, map its connected ARGB header."],
+ ["Thermaltake RGB Plus","Choose a compatible Chroma Link connection, Windows endpoint or wired sync header."],
+ ["NZXT CAM","Choose a Windows endpoint or a supported header driving the lights. Proprietary CAM controllers are excluded."],
+ ["HyperX NGENUITY","Select a Windows Dynamic Lighting endpoint exposed by your device."]
+];
+function routeVendor(i){
+ const [name,help]=routes[i];
+ const outputs=hw.outputs.filter(o=>o.vendor===6||([0,2].includes(i)&&o.vendor===0&&o.index===5&&!o.key.startsWith("usb-"))||
+ ([1,2,3].includes(i)&&(o.key.startsWith("usb-")||[1,2,3,4].includes(o.vendor))&&!isGpu(o)));
+ const content=note(help)+note("Choose only the output physically connected to your device. These are candidates, not confirmed brand matches.");
+ if(!outputs.length)return modal(name,content+note("No matching connection. Enable the required adapter or controller, then rescan."),"Open Devices",()=>act("page:3"));
+ modal(name,content+'<select name="route">'+opts(outputs.map(o=>[o.key,o.name+" · "+o.n+" addresses"]),outputs[0].key)+'</select>',"Map output",v=>{
+ const o=hw.outputs.find(o=>o.key===v.route);if(!o)return toast("Output disconnected");
+ setTimeout(()=>{act("page:3");mapOutput(o)},0);
+ });
+}
+const integrations=[
+ ["Gigabyte RGB Fusion","Legacy motherboard zones only. Requires the official x64 GLedApi.dll and compatible hardware."],
+ ["MSI Mystic Light","One colour per device group. Requires MSI Center with Mystic Light and the x64 MysticLight_SDK_x64.dll."],
+ ["Logitech G HUB","Requires G HUB with game lighting enabled and the x64 LogitechLedEnginesWrapper.dll. Choose one colour for all lights or a keyboard matrix."],
+ ["Windows Dynamic Lighting","Windows HID LampArray devices. Keep Studio in the foreground. Windows controls availability."],
+ ["SteelSeries GG","Requires GameSense in GG Engine. One colour for per-key keyboards and up to five RGB zones. Limited to 5 FPS."],
+ ["WLED","Local UDP realtime output on port 21324. Enter the strip address and LED count. Enable realtime reception in WLED."],
+ ["Govee","One LAN-enabled light. Turn on LAN Control in Govee Home. Uses local UDP at up to 2 FPS."],
+ ["Philips Hue","One colour light via HTTPS. Requires a bridge ID, local application key, numeric light ID and official huebridge_cacert.pem in the SDK folder. Up to 2 FPS."],
+ ["Cooler Master","Compatible MasterKeys, MasterMouse and selected CK, MK, MM and SK devices. Requires official x64 SDKDLL.dll v28. One colour per device."]
+];
+function extraConnections(s){
+ const rows=integrations.map(([name,desc],idx)=>{
+  if(addons[idx]!=="installed")return "";
+  const i=idx+3, enabled=!!s.vendors[i], status=hw.status[i];
+  return '<div class="sdkLine"><div>'+toggle("vendor."+i,name,enabled)+
+    '<small>'+esc(desc)+'</small>'+
+    (i===5&&enabled?toggle("s.logiKeyboard","Per-key keyboard mode · 21 × 6",s.logiKeyboard):"")+
+    (enabled?'<div class="sdkMessage">'+esc(!live?"Live output paused":status?.[1]||"Waiting for SDK…")+'</div>':"")+
+    '</div><span class="tag '+(enabled&&live&&status?.[0]?"on":"")+'">'+(!enabled?"Off":!live?"Paused":status?.[0]?[5,6].includes(idx)?"UDP ready":"Connected":"Offline")+'</span></div>';
+ }).join("");
+ const outputs=hw.outputs.map((o,i)=>{
+  if(o.vendor<3)return "";
+  const mapped=S.devices.filter(d=>d.out===o.key);
+  return '<div class="sdkLine"><div><b>'+esc(o.name)+'</b><small>'+o.n+' addresses · '+esc(mapped.length?mapped.map(d=>d.name).join(", "):"Unassigned")+'</small></div>'+
+   row(mapped.length?btn("probe:"+i,"Test")+btn("effectFor:"+i,"Effect"):btn("addOutput:"+i,"Add to layout","Plus","primary"),btn("map:"+i,"Map"))+'</div>';
+ }).join("");
+ return card(row(ic("Radio"),h("Additional RGB connections")),btn("manageAdapters","Manage integrations"),rows,
+  outputs?h("Available outputs")+outputs+note("Add to layout creates a component with the reported LED count. Map assigns existing components in wiring order. Unused positions on assigned outputs turn black."):"");
+}
+function addOutput(o){
+ if(!live||!o||o.vendor<3||S.devices.some(d=>d.out===o.key))return toast("Choose an available unassigned output");
+ if(S.devices.length>=180||S.devices.reduce((sum,d)=>sum+d.n,0)+o.n>24000||o.n<1||o.n>2048)return toast("Layout capacity exceeded");
+ const kind=({1:"ram",2:"gpu",3:"ring",5:"panel",6:"panel",7:"mat"})[o.kind]||"strip";
+ const x=Math.max(250,...S.devices.map(d=>d.x+d.w/2))+190;
+ const d=part(kind,o.name,x,0,0,{n:o.n,out:o.key,manual:true});
+ if(o.kind===5){d.w=420;d.h=120}
+ if(o.n===1){d.w=76;d.h=36}
+ before();S.devices.push(d);focusD(d);fit();
 }
 function pagesUI() {
   let s = S.settings,
@@ -2189,7 +2335,8 @@ function pagesUI() {
       );
   if (page === 3)
     html =
-      row(h("Connections"), gap, btn("scan", "Rescan", "Radio")) +
+      row(h("Connections"), gap,btn("identifyAll",sequence?"Stop test":"Identify all","Focus"),btn("diagnostics","Check conflicts"), btn("scan", "Rescan", "Radio")) +
+      (diagnostics?card(diagnosticPanel()):"")+extraConnections(s) +
       card(
         row(
           h("Razer ARGB + ROG GPU"),
@@ -2279,7 +2426,7 @@ function pagesUI() {
       ) +
       card(
         h("Physical outputs"),
-        ...hw.outputs.map((o, i) =>
+        ...hw.outputs.map((o, i) => o.vendor>=3?"":
           row(
             '<span class="grow clip">' +
               esc(o.name) +
@@ -2289,7 +2436,7 @@ function pagesUI() {
             btn("map:" + i, "Map output"),
           ),
         ),
-        hw.outputs.length
+        hw.outputs.some(o=>o.vendor<3)
           ? ""
           : note(
               "Enable the required vendor. No hardware is changed in offline preview.",
@@ -2364,6 +2511,7 @@ function pagesUI() {
           "Switch profiles when the foreground program changes",
           s.auto,
         ),
+        toggle("s.returnProfile","Return to previous profile on game focus loss",s.returnProfile),
         range("s.transition", "Transition time", s.transition, 2500, 0, " ms"),
         note(
           "Profiles share one device layout. Export a workspace backup in Settings to include your layout and mappings.",
@@ -3153,6 +3301,28 @@ function act(action) {
     s = S.settings,
     ds = selected(),
     d = one();
+  if(a==="routeVendor")return routeVendor(i);
+  if(a==="setupAdapter"){
+    const hue=i===7;
+    return modal("Connect "+integrations[i][0],
+      field("Local IPv4",'<input id="adapterIp" placeholder="192.168.1.20">')+
+      (i===6?"":field(hue?"Light ID":"LED count",'<input type="number" id="adapterCount" min="1" value="'+(hue?1:60)+'">'))+
+      (hue?field("Bridge ID",'<input id="bridgeId" autocomplete="off">')+field("Application key",'<input id="hueKey" type="password" autocomplete="off">'):"")+
+      note("Saved locally outside workspace backups. "+(hue?"Windows protects the application key for this user. Remove the adapter to delete it.":"UDP sends without delivery confirmation.")),
+      "Save connection",()=>adapterRequest("configure",i,JSON.stringify({ip:$("#adapterIp").value.trim(),count:Number($("#adapterCount")?.value||1),bridge:$("#bridgeId")?.value.trim(),key:$("#hueKey")?.value.trim()})));
+  }
+  if(a==="diagnostics"){if(offline)return toast("Diagnostics require desktop mode");send("diagnostics");return toast("Checking local lighting software…")}
+  if(a==="recover"){send("recover");return}
+  if(a==="identifyAll"){
+    if(sequence){sequence=null;dirty=true;return pagesUI()}
+    const list=hw.outputs.filter(o=>S.devices.some(d=>d.out===o.key&&!d.off));
+    if(!live||!S.on||!list.length)return toast("Enable live output and map at least one device first");
+    sequence={list,start:performance.now(),index:-1};dirty=true;return pagesUI()
+  }
+  if(a==="resetChannels"){before();for(const d of ds){delete d.order;delete d.red;delete d.green;delete d.blue}return refresh()}
+  if(a==="manageAdapters"){prefsTab=4;return act("page:6")}
+  if(a==="install")return importAdapter(i);
+  if(["download","vendor","folder","remove"].includes(a)&&action.includes(":")&&Number.isInteger(i)&&i>=0&&i<integrations.length && page===6 && prefsTab===4)return adapterRequest(a,i);
   if(a==="defaultHighlight"){
     before();
     delete s.highlight;
@@ -3227,6 +3397,7 @@ function act(action) {
     return;
   }
   if (a === "page") {
+    if(sequence){sequence=null;dirty=true}
     page = i;
     hidden = false;
     isolate = false;
@@ -3356,9 +3527,11 @@ function act(action) {
     toast("Scanning devices…");
     return;
   }
+  if(a==="addOutput")return addOutput(hw.outputs[i]);
   if (a === "map") {
     const o = hw.outputs[i];
     const d = S.devices.find((d) => d.out === o?.key);
+    if(o?.vendor>=3)return mapOutput(o);
     return d && !["keyboard", "mouse"].includes(d.kind)
       ? configureDevice(d)
       : mapOutput(o);
@@ -3848,7 +4021,11 @@ document.addEventListener("input", (e) => {
   }
   let [a, b] = k.split("."),
     v = el.type === "color" ? el.value : +el.value;
-  if(a==="mix")layerNow().nodes[+b].amount=v;
+  if(a==="cap"){
+    for(const p of pos)if(leds.has(p.key)){
+      if(v===100){if(p.d.caps)delete p.d.caps[p.i]}else (p.d.caps??={})[p.i]=v;
+    }
+  }else if(a==="mix")layerNow().nodes[+b].amount=v;
   else (a==="folder"?S.folders[layerNow().folder]:a==="d"?one():a === "l" ? layerNow() : S.settings)[b] = v;
   if(k==="s.highlight")applyHighlight();
   if (el.type === "range") {
@@ -3877,7 +4054,7 @@ document.addEventListener("change", (e) => {
   if(a==="folder"&&el.type!=="range")S.folders[l.folder][b]=v;
   if(a==="event")l.nodes[+b].source=v;
   if(a==="l"&&b==="period")v=clamp(v,0.2,300);
-  if(a==="s"&&["cueHz","auraHz","razerHz"].includes(b))v=+v;
+  if(a==="s"&&["cueHz","auraHz","razerHz","fusionHz","msiHz","logiHz","winHz","steelHz","wledHz","goveeHz","hueHz","cmHz"].includes(b))v=+v;
   if (a === "centre") {
     if (el.value === "" || !Number.isFinite(v)) return panel();
     const centre = [...layerCentre(l)];
@@ -3931,7 +4108,10 @@ document.addEventListener("change", (e) => {
     const device = S.devices.find((p) => p.id === b);
     if (device) device.audioRoute = v;
   }
-  if (a === "vendor") s.vendors[b] = v;
+  if (a === "vendor"){
+    while(s.vendors.length<=+b)s.vendors.push(false);
+    s.vendors[b]=v;
+  }
   if (a === "count") {
     let old = s.counts[b];
     s.counts[b] = el.value === "" ? null : clamp(Math.round(v), 0, 80);
@@ -3940,7 +4120,7 @@ document.addEventListener("change", (e) => {
       toast("Maximum 240 LEDs across all ports");
     }
   }
-  if (a === "exe") S.profiles[b].exe = v.trim().toLowerCase();
+  if (a === "exe") S.profiles[b].exe = v.trim().toLowerCase().split(/[\\/]/).pop();
   if (a === "d" && d && el.type!=="range") {
     if (["x", "y", "z", "rx", "ry", "rz"].includes(b))
       transform(b, clamp(v, -3000, 3000));
@@ -4189,7 +4369,9 @@ function valid(s) {
     Array.isArray(s.settings?.counts) &&
     s.settings.counts.length === 6 &&
     Array.isArray(s.settings.vendors) &&
-    s.settings.vendors.length === 3 &&
+    s.settings.vendors.length >= 3 && s.settings.vendors.length <= 12 &&
+    s.settings.vendors.every(v=>typeof v==="boolean") &&
+    s.profiles.every(p=>p.exe==null||typeof p.exe==="string") &&
     Number.isFinite(s.settings.fps) &&
     s.settings.fps >= 5 &&
     s.settings.fps <= 60 &&
@@ -4338,11 +4520,22 @@ function command(c) {
 function renderStats(){
  const el=$("#stats"), d=latestStats;
  if(!el||!d)return;
- const rows=[["CPU",d.cpu,"%"],["GPU",d.gpu,"%"],["RAM",d.ram,"%"],["Lighting",fpsLast," FPS"],["Est. before limit",estimate," W"],["Razer",d.ms[0]," ms"],["ASUS",d.ms[1]," ms"],["Corsair",d.ms[2]," ms"]];
+ const rows=[["CPU",d.cpu,"%"],["GPU",d.gpu,"%"],["RAM",d.ram,"%"],["Lighting",fpsLast," FPS"],["Est. before limit",estimate," W"],["Razer",d.ms[0]," ms"],["ASUS",d.ms[1]," ms"],["Corsair",d.ms[2]," ms"],...integrations.flatMap(([name],i)=>S.settings.vendors[3+i]?[[name,d.ms[3+i]," ms"]]:[])];
  el.innerHTML=rows.map(([k,n,u])=>'<div class="row"><strong>'+k+'</strong>'+gap+'<span>'+(n==null?"—":Number(n).toFixed(1)+u)+'</span></div>').join("")+note(autoGaming?"Game detected · reduced preview":"Normal preview budget");
 }
 window.receive = (v) => {
+  if(v.diagnostics){diagnostics=v.diagnostics;if(page===6||page===3)pagesUI();return}
+  if(v.recovery){
+    if(!valid(v.recovery))return toast("No valid previous workspace found");
+    return modal("Restore previous session?",note("Restores layouts and profiles with live output paused."),"Restore",()=>{before();S=v.recovery;S.settings.live=false;sel.clear();leds.clear();refresh();fit()})
+  }
+  if(v.addons){
+    addons=v.addons;if(v.sizes)adapterSizes=v.sizes;addonBusy=!!v.addonBusy;
+    addonMessage=v.adapterMessage||"";
+    if(!v.init)refresh(false);
+  }
   if(v.stats){latestStats=v.stats;autoGaming=v.stats.game;renderStats()}
+  if(v.prepareSleep){sequence=null;dirty=true;}
   if(v.prepareSleep)send("sleep",{project:S,active,time:performance.now()/1000});
 
   if (typeof v.visible === "boolean") { hostVisible = v.visible; previewDirty = true; }
@@ -4363,6 +4556,7 @@ window.receive = (v) => {
       if (v.project)
         toast("Workspace could not be read. Check the backup in Settings.");
     }
+    if(!v.reopened&&S.settings.beforeGame!=null){if(S.profiles[S.settings.beforeGame])S.slot=S.settings.beforeGame;delete S.settings.beforeGame}
     if(Number.isInteger(v.active))active=v.active;
     matchModels();
     ready = true;
@@ -4379,6 +4573,7 @@ window.receive = (v) => {
   }
   if (v.hardware) {
     hw = v.hardware;
+    dirty=true;
     let linked = autoRoute();
     if (live && linkMat(S, hw.outputs)) linked = true;
     if (linked) {
@@ -4405,6 +4600,7 @@ window.receive = (v) => {
       persist();
       dirty = true;
     }
+    if(!dialog.open&&page===6&&[1,4].includes(prefsTab)&&!document.activeElement.matches("input,select"))pagesUI();
     if (!dialog.open && [1, 2, 3, 8, 9].includes(page)) {
       if (!document.activeElement.matches("select,input")) ui();
       else
@@ -4434,8 +4630,9 @@ window.receive = (v) => {
   if (v.commands) v.commands.forEach(command);
   if (v.app && v.app !== window.lastApp && v.app !== "xxii-argb.exe") {
     window.lastApp = v.app;
-    let i = S.profiles.findIndex((p) => p.exe === v.app);
-    if (i >= 0 && i !== S.slot) switchProfile(i);
+    let i = S.profiles.findIndex((p) => p.exe?.toLowerCase() === v.app);
+    if(i>=0&&i!==S.slot){if(S.settings.returnProfile)S.settings.beforeGame??=S.slot;switchProfile(i)}
+    if(i<0&&S.settings.beforeGame!=null){const old=S.settings.beforeGame;delete S.settings.beforeGame;if(S.settings.returnProfile)switchProfile(old)}
   }
   if (v.notice) toast(v.notice);
   if ("saved" in v) {

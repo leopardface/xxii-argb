@@ -452,3 +452,59 @@ pub mod changes {
         }
     }
 }
+
+// Read-only, on demand. A USB device revision is not necessarily its firmware version.
+#[cfg(windows)]
+pub unsafe fn revisions() -> Vec<String> {
+    let mut guid = [0; 4];
+    HidD_GetHidGuid(&mut guid);
+    let mut n = 0;
+    if CM_Get_Device_Interface_List_SizeW(&mut n, &guid, 0, 0) != 0 || !(2..=4_000_000).contains(&n)
+    {
+        return vec![];
+    }
+    let mut paths = vec![0; n as usize];
+    if CM_Get_Device_Interface_ListW(&guid, 0, paths.as_mut_ptr(), n, 0) != 0 {
+        return vec![];
+    }
+    let mut items = std::collections::BTreeSet::new();
+    for path in paths
+        .split_inclusive(|x| *x == 0)
+        .filter(|p| p.len() > 1 && p.last() == Some(&0))
+    {
+        let h = CreateFileW(path.as_ptr(), 0, 3, 0, 3, 0, 0);
+        if h == usize::MAX {
+            continue;
+        }
+        let handle = Handle(h);
+        let mut a = [12, 0, 0];
+        if HidD_GetAttributes(handle.0, &mut a) == 0 {
+            continue;
+        }
+        let vendor = a[1] & 65535;
+        let product = a[1] >> 16;
+        if matches!(
+            vendor,
+            0x1532
+                | 0x046d
+                | 0x1b1c
+                | 0x1038
+                | 0x0b05
+                | 0x1462
+                | 0x048d
+                | 0x2516
+                | 0x0951
+                | 0x03f0
+                | 0x1e71
+                | 0x0cf2
+                | 0x264a
+                | 0x1b20
+        ) {
+            items.insert(format!(
+                "{vendor:04X}:{product:04X} rev {:04X}",
+                a[2] & 65535
+            ));
+        }
+    }
+    items.into_iter().collect()
+}

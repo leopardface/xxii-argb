@@ -154,6 +154,30 @@ mod tests {
     "profiles":[{"name":"A","layers":[{"on":true,"mode":0,"alpha":100,"brightness":100,"speed":25,"origin":50,"density":100,"angle":0,"a":"#ff0000","b":"#0033ff"}]}]}});
         let r = engine.step(&init, true).unwrap();
         assert_eq!(r["frame"]["port"][0], 16711680);
+        assert_eq!(r["idle"], true);
+        let mut limited = init.clone();
+        limited["project"]["devices"][0]["caps"] = json!({"0":50,"1":0});
+        let other = Engine::new(0.).unwrap();
+        let out = other.step(&limited, true).unwrap();
+        assert_eq!(out["frame"]["port"][0], 128 << 16);
+        assert_eq!(out["frame"]["port"][1], 0);
+        assert_eq!(out["frame"]["port"][2], 16711680);
+        limited["project"]["settings"]["returnProfile"] = json!(true);
+        let mut game = limited["project"]["profiles"][0].clone();
+        game["exe"] = json!("TEST.exe");
+        limited["project"]["profiles"]
+            .as_array_mut()
+            .unwrap()
+            .push(game);
+        other.step(&limited, true).unwrap();
+        assert_eq!(
+            other.step(&json!({"app":"test.exe"}), true).unwrap()["save"]["slot"],
+            1
+        );
+        assert_eq!(
+            other.step(&json!({"app":"desktop.exe"}), true).unwrap()["save"]["slot"],
+            0
+        );
         assert!(engine.step(&json!({}), true).unwrap()["frame"].is_null());
         let off = engine.step(&json!({"commands":["toggle"]}), true).unwrap();
         assert_eq!(off["frame"]["port"][0], 0);

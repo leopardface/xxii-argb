@@ -1,4 +1,10 @@
 #![windows_subsystem = "windows"]
+#[cfg(windows)]
+mod protected;
+#[cfg(any(windows,test))]
+mod addons;
+#[cfg(windows)]
+mod extra;
 #[cfg(any(windows,test))]
 mod classic_fx;
 #[cfg(windows)]

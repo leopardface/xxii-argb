@@ -19,7 +19,7 @@ function switchProfile(i){if(S.profiles[i]){S.slot=i;active=profile().layers.len
 function plan(){
  pos.forEach((p,i)=>lit.set(p.key,"#"+(i+1).toString(16)));
  const layers=S.on?profile().layers.filter(l=>l.on):[];
- if(S.settings.watts||S.devices.some(d=>d.order||d.red!=null||d.green!=null||d.blue!=null)||layers.some(l=>timed(l)||l.media||l.soft||l.folder||l.mode===67||l.mode===74))return null;
+ if(S.settings.watts||S.devices.some(d=>Object.keys(d.caps||{}).length||d.order||d.red!=null||d.green!=null||d.blue!=null)||layers.some(l=>timed(l)||l.media||l.soft||l.folder||l.mode===67||l.mode===74))return null;
  if(layers.some(l=>(l.mode>=34&&l.mode<56&&l.mode!==40)||(l.mode<56&&l.colourMaps?.[l.mode])))return null;
  return {routes:boundFrame().out,count:pos.length,layers:layers.map(l=>{
    const ramp=compileMap(l.colourMaps?.[l.mode])||motionDefaults[l.mode-56];
@@ -51,7 +51,9 @@ globalThis.step=(input,t,paint)=>{
  if(v.hardware){hw=v.hardware;dirty=true}
  if("gameFps" in v)lastGame=v.gameFps;
  if(v.app&&v.app!==lastApp&&v.app!=="xxii-argb.exe"){
-   lastApp=v.app;const i=S.profiles.findIndex(p=>p.exe===lastApp);if(i>=0&&i!==S.slot)switchProfile(i);
+   lastApp=v.app;const i=S.profiles.findIndex(p=>p.exe?.toLowerCase()===lastApp);
+   if(i>=0&&i!==S.slot){if(S.settings.returnProfile)S.settings.beforeGame??=S.slot;switchProfile(i)}
+   if(i<0&&S.settings.beforeGame!=null){const old=S.settings.beforeGame;delete S.settings.beforeGame;if(S.settings.returnProfile)switchProfile(old)}
  }
  if(v.signal)(metrics.events??={})[v.signal.source]={...v.signal,at:t};
  if(v.metrics){Object.assign(metrics,v.metrics);metrics.received=t;
@@ -62,6 +64,7 @@ globalThis.step=(input,t,paint)=>{
   reply.flags=flags(S.on?profile().layers:[]);
   reply.flags.sensors=Object.values(reply.flags).some(Boolean);
   reply.active=active;
+  reply.idle=S.settings.idleSleep!==false&&(!live||!S.settings.vendors.some(Boolean)||!S.on||profile().layers.every(l=>!l.on||(!timed(l)&&[0,30].includes(l.mode))));
  }
  if(paint&&live&&S.settings.vendors.some(Boolean)){
   if(dirty){

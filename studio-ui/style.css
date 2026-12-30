@@ -1083,3 +1083,10 @@ nav button {
 
 .prefRow input[type=color]{width:70px;height:36px;padding:2px;cursor:pointer}
 nav button.active{box-shadow:inset 3px 0 var(--red)}
+.sdkLine {display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.sdkLine>div:first-child {flex:1;min-width:210px;overflow-wrap:anywhere}
+.sdkLine .toggle {font-weight:600;font-size:15px}
+.sdkLine small,.sdkMessage {display:block;line-height:1.5;font-size:13px;color:#bcbcc9;margin-top:6px}
+.sdkLine small+.toggle {margin-top:10px;font-size:13px}
+.sdkMessage {color:var(--bright)}
+.prefNav {flex-wrap:wrap} .prefs .sdkLine .row {flex-wrap:wrap}

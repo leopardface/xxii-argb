@@ -1,0 +1,102 @@
+XXII ARGB STUDIO  |  RGB CONNECTIONS  |  WINDOWS X64
+
+Studio only. Read the security notice in README.txt first.
+Razer, ASUS and Corsair remain built in. Use one provider per physical
+device. All extra XXII adapters start disabled and are separate downloads.
+
+1. Go to Settings > Integrations. Download one adapter from the versioned
+   release or extract an adapter ZIP and use Install file with
+   the matching xxii_<name>.dll. Each optional adapter is a separate file.
+   Files must match the SHA-256 digests in this exact executable. A new
+   build may require reinstalling an adapter. No automatic downloads.
+2. For the first three adapters, use Vendor SDK to get the manufacturer's
+   x64 libraries. Use Open SDK folder and place them there. Vendor files
+   are not XXII adapters and cannot be installed through Install file.
+3. For WLED, Govee or Hue, click Configure first. Use a private IPv4
+   address on your own network. Save while the adapter is disabled.
+   Enable the adapter and Settings > Lighting > Live output. Go to Devices,
+   rescan, then use Add to layout or Map. Check the result with Test.
+4. Disable an adapter before using Remove. Its mappings are preserved.
+   Adapters are stored under %LOCALAPPDATA%\XXII-ARGB\Adapters.
+   Removing an adapter leaves the vendor software and SDK untouched.
+
+GIGABYTE RGB FUSION | legacy motherboard SDK
+https://www.gigabyte.com/mb/rgb/sdk
+Requires GLedApi.dll x64 and its dependencies. Uses motherboard divisions
+as colour zones at 5 FPS by default, up to 10 FPS. This does not provide
+individual LED control or guarantee support for newer boards or GPUs.
+
+MSI MYSTIC LIGHT  |  optional direct connection
+Use MSI Center with Mystic Light. Obtain the official Mystic Light SDK from
+https://www.msi.com/Landing/mystic-light-rgb-gaming-pc/download
+Put the official x64 MysticLight_SDK_x64.dll in this SDK folder.
+Select a static colour style if the controller does not accept live changes.
+This uses MLAPI_SetLedColorsSync, one colour per reported device type.
+The default limit is 10 FPS.
+
+LOGITECH G HUB  |  optional direct connection
+Enable game lighting in G HUB. Get the official LED Illumination SDK at
+https://www.logitechg.com/en-us/programs/partner-developer-lab
+Put the x64 LogitechLedEnginesWrapper.dll in this SDK folder.
+The default output is one colour for all compatible Logitech lights.
+Per-key mode replaces it with a 21 x 6 keyboard matrix on supported models.
+A successful SDK connection does not prove that a keyboard supports the
+matrix. Choose the mode before adding the output to your layout.
+
+SDK files are not included. Only use the vendors' official Windows x64
+binaries. Place the SDK folder beside XXII-ARGB.exe. After adding DLLs
+choose Rescan. LampArray needs no vendor DLL.
+
+WINDOWS DYNAMIC LIGHTING
+Use a compatible HID LampArray device and allow foreground apps to control
+lighting in Windows settings. Windows decides which app has priority.
+This build does not register an ambient background provider. For lighting
+in the tray use a compatible vendor SDK.
+
+STEELSERIES GG
+Start GG Engine and allow GameSense. Uses the loopback address in
+coreProps.json, one shared colour for the per-key keyboard zone and the
+first five numbered RGB zones, at up to 5 FPS. The adapter renews its
+effect every two seconds while mapped.
+
+COOLER MASTER
+Place the official x64 SDKDLL.dll from the legacy v28 lighting SDK in
+the SDK folder. Uses whole-device colour for compatible MasterKeys,
+MasterMouse, CK, MK, MM and SK models. Does not control all MasterPlus+
+hardware. Release control before switching to other lighting software.
+
+WLED
+Enable realtime UDP, port 21324. Configure one receiver and 1–490 LEDs.
+DRGB frames have a five-second timeout and refresh every two seconds
+during static lighting. WLED can resume its own effect after timeout.
+
+GOVEE
+Enable LAN Control in Govee Home. Configure one local device. Uses
+colour, brightness and power messages over UDP port 4003. Black turns
+the device off. WLED and Govee do not confirm delivery. Test the light.
+
+PHILIPS HUE
+One colour light per bridge connection. Obtain the Signify bridge root
+certificate and local application key using the official Hue developer
+instructions at https://developers.meethue.com/ . Place the PEM file
+in SDK under the name huebridge_cacert.pem. Enter bridge IPv4, bridge
+ID matching its certificate, application key and numeric v1 light ID.
+The connection uses verified HTTPS. The setup data is protected by
+Windows DPAPI for the current user and excluded from workspace backups.
+Black switches off the light. Govee and Hue are capped at 2 FPS.
+Removing a network adapter removes that adapter's local setup file.
+
+OTHER BRANDS
+Settings > Integrations > Other brands lists candidate outputs for
+ASRock, Lian Li, Thermaltake, HyperX and NZXT. Enable the relevant
+controller first. A matching Windows LampArray device, compatible Chroma
+Link sync, or physical motherboard sync connection is required. These
+are mapping aids. No direct control of those five vendor apps is included.
+Never assume a proprietary controller supports a standard header.
+
+TROUBLESHOOTING
+If a controller is missing, verify its software is running and click
+Rescan. Check driver times under Settings > Performance. Set refresh rates
+under Settings > Lighting. The new adapters skip unchanged colour frames.
+Changing the frame rate does not add new LEDs to hardware that only
+supports grouped zones. If a mapping overlaps, correct it before testing.

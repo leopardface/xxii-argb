@@ -1,4 +1,4 @@
-XXII ARGB Studio   |   0.11.0 beta 2   |   Windows 10/11 x64
+XXII ARGB Studio   |   0.13.0 beta 1   |   Windows 10/11 x64
 
 SECURITY NOTICE
 Defender flagged an earlier beta executable on a test PC. That alert is unresolved.
@@ -7,6 +7,11 @@ Microsoft. Keep any flagged items quarantined. Do not bypass warnings or
 add exclusions. Wait for review of the alert before running a build.
 
 START HERE
+Settings > Integrations lists nine optional adapters. Install only the ones you use. The new adapters are SteelSeries GameSense, Cooler Master legacy v28, WLED, Govee LAN and Philips Hue. Gigabyte, MSI, Logitech and Windows Dynamic Lighting remain optional. See SDK/Connections.txt for requirements, model limits and setup.
+
+Devices > Identify all tests mapped outputs in sequence. Check conflicts lists potential conflicts, installed SDK files and USB revisions. Layout > LED lets you cap selected LEDs. Controller calibration can be reset. Profiles can restore the previous profile on game focus loss. Static background rendering sleeps until an input changes. Hardware keepalives and the Stream Deck listener remain active.
+
+Settings > General > Recover restores the automatic previous-session backup with live output paused. Export a separate backup before upgrading. Adapter files are verified against the exact build. Update an outdated adapter individually in Integrations.
 See CREATIVE.txt for low disk settings, calibration, media and local events.
 Install with Setup or extract the entire portable ZIP to a new folder. Run
 XXII-ARGB.exe. Keep both DLLs beside it. Use a normal Windows account. The

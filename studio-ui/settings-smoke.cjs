@@ -10,7 +10,7 @@ try{
  await p.evaluate(()=>window.receive({stats:{cpu:5,gpu:10,ram:40,game:true,ms:[0.19,null,0.41]}}));
  for(const [width,height] of [[1320,900],[780,520]]){
   await p.setViewportSize({width,height});
-  for(let i=0;i<5;i++){
+  for(let i=0;i<6;i++){
    await click('pref:'+i);
    assert.equal(await p.locator('.prefNav [aria-pressed="true"]').getAttribute('data-a'),'pref:'+i);
    assert(await p.evaluate(()=>document.querySelector('.scroll').scrollWidth<=document.querySelector('.scroll').clientWidth));
@@ -23,7 +23,7 @@ try{
  await p.locator('[data-k="s.fps"]').press('Home');
  await click('pref:2');
  await p.locator('[data-k="s.gaming"]').check();
- await click('pref:4');
+ await click('pref:5');
  assert.equal(await p.locator('[data-k="s.channel"]').inputValue(),'beta');
  await click('pref:1');
  assert.equal(await p.locator('[data-k="s.razerHz"]').inputValue(),'15');

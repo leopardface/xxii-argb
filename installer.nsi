@@ -1,8 +1,8 @@
 Unicode true
 Icon "assets\xxii.ico"
 UninstallIcon "assets\xxii.ico"
-Name "XXII ARGB Studio 0.11.0 beta 2"
-OutFile "XXII-ARGB-v0.11.0-beta.2-Setup.exe"
+Name "XXII ARGB Studio 0.13.0 beta 1"
+OutFile "XXII-ARGB-v0.13.0-beta.1-Setup.exe"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\XXII-ARGB"
 SetCompressor /SOLID lzma
@@ -18,6 +18,9 @@ Section "Studio"
  File "com.xxii.argb.streamDeckPlugin"
  File "README.txt"
  File "CREATIVE.txt"
+ SetOutPath "$INSTDIR\SDK"
+ File "SDK\Connections.txt"
+ SetOutPath "$INSTDIR"
  SetOutPath "$INSTDIR\Integrations"
  File /r "Integrations\*.*"
  SetOutPath "$INSTDIR"
@@ -34,7 +37,7 @@ Section "Studio"
  CreateShortcut "$SMPROGRAMS\XXII ARGB Studio\Getting Started.lnk" "$INSTDIR\README.txt" "" "$INSTDIR\XXII-ARGB.exe" 0
  CreateShortcut "$DESKTOP\XXII ARGB Studio.lnk" "$INSTDIR\XXII-ARGB.exe" "" "$INSTDIR\XXII-ARGB.exe" 0
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayName" "XXII ARGB Studio"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayVersion" "0.11.0-beta.2"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayVersion" "0.13.0-beta.1"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "DisplayIcon" "$INSTDIR\XXII-ARGB.exe"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\XXII-ARGB" "UninstallString" '"$INSTDIR\Uninstall.exe"'
 SectionEnd
@@ -54,6 +57,8 @@ Section "Uninstall"
  Delete "$INSTDIR\iCUESDK.x64_2019.dll"
  Delete "$INSTDIR\com.xxii.argb.streamDeckPlugin"
  Delete "$INSTDIR\CREATIVE.txt"
+ Delete "$INSTDIR\SDK\Connections.txt"
+ RMDir "$INSTDIR\SDK"
  Delete "$INSTDIR\Integrations\xxii_obs.py"
  Delete "$INSTDIR\Integrations\DiscordStatus.ps1"
  Delete "$INSTDIR\Integrations\LocalEvents.ps1"

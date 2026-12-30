@@ -601,6 +601,8 @@ use std::{
 };
 #[derive(Default)]
 pub struct Hub {
+    #[cfg(windows)]
+    pub extra: [crate::extra::State; 9],
     pub maps: [Layout; 3],
     pub splits: Saved,
     pub usb: usb::Config,

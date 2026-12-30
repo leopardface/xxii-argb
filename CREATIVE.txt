@@ -1,4 +1,4 @@
-XXII ARGB Studio 0.11.0 beta 2  |  Creative tools and low disk use
+XXII ARGB Studio 0.13.0 beta 1  |  Creative tools and low disk use
 
 Read the security notice in README.txt first. This beta is unsigned.
 
