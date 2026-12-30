@@ -8,9 +8,11 @@ Choose the Setup EXE or extract the complete Win64 ZIP. Select **Settings → Up
 
 **Unsigned beta.** An earlier build triggered an unresolved Defender alert. This build has not been independently verified on Windows. Keep flagged files quarantined and leave Windows protection enabled.
 
-## 0.13.0 beta 1
+## 0.14.0 beta 1
 
-Settings > Integrations lists nine optional adapters. Install only the ones you use. The new adapters are SteelSeries GameSense, Cooler Master legacy v28, WLED, Govee LAN and Philips Hue. Gigabyte, MSI, Logitech and Windows Dynamic Lighting remain optional. See SDK/Connections.txt for requirements, model limits and setup.
+Creative Studio > Ask for an effect creates editable lighting profiles from text. Offline mode uses built-in effects. Optional Local AI uses a local Ollama model. Preview a draft, refine it, then save or apply it. See CREATIVE.txt for examples, setup and limits.
+
+Settings > Integrations lists nine optional adapters. Install only the ones you use. Available adapters include SteelSeries GameSense, Cooler Master legacy v28, WLED, Govee LAN and Philips Hue. Gigabyte, MSI, Logitech and Windows Dynamic Lighting remain optional. See SDK/Connections.txt for requirements, model limits and setup.
 
 Devices > Identify all tests mapped outputs in sequence. Check conflicts lists potential conflicts, installed SDK files and USB revisions. Layout > LED lets you cap selected LEDs. Controller calibration can be reset. Profiles can restore the previous profile on game focus loss. Static background rendering sleeps until an input changes. Hardware keepalives and the Stream Deck listener remain active.
 

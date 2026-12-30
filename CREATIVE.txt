@@ -1,6 +1,38 @@
-XXII ARGB Studio 0.13.0 beta 1  |  Creative tools and low disk use
+XXII ARGB Studio 0.14.0 beta 1  |  Creative tools and low disk use
 
 Read the security notice in README.txt first. This beta is unsigned.
+
+ASK FOR AN EFFECT
+Open Creative Studio > Ask for an effect. Start with Storm, Bass or Reactor.
+Preview uses a simplified projection of your layout and a simulated beat.
+Hardware continues playing the current profile. Closing discards the draft.
+Save only creates an inactive profile. Save & apply switches to the new
+profile without changing your master power or Live output settings.
+Use Effects to edit individual layers and Creative Studio for the timeline.
+
+Offline works without a model. Try these descriptions and refinements.
+
+  Slow blue waves on front fans, purple rain on RAM, white flash on bass hits
+  Make layer 1 slower
+  Make RAM pink
+  Add gold sparks on the keyboard
+  Remove layer 2
+
+Reset to start over. Use "then" for a sequence of up to six four-second
+steps. Each design supports up to 12 layers. A device name or a category
+such as fans, CPU pump, RAM or keyboard narrows the target. Check the layer
+list before applying. Unrecognised wording may be ignored. Layers without
+a recognised target default to all LEDs. Drafts close on editor unload.
+
+Optional Local AI requires Ollama running on this PC, a previously installed
+local chat model with structured output support, and Windows curl.exe.
+Choose Local AI > Refresh and select your model. No API key is needed.
+Studio sends your request, draft and layout names and positions to the local
+Ollama service at 127.0.0.1 port 11434. It does not install a model or start
+Ollama. It requests model unloading after generation. CPU, GPU and memory
+usage during inference depend on the model. Closing a draft discards its
+answer but a running request may continue. The app accepts only built-in
+lighting settings and never executes output from a model.
 
 LOWEST BACKGROUND ACTIVITY
 Enable Settings > Unload editor when minimised, then minimise Studio to the tray.

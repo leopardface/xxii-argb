@@ -6,7 +6,7 @@
   },
   "type": "module",
   "scripts": {
-    "test": "node --test engine.test.mjs",
+    "test": "node --test engine.test.mjs designer.test.mjs",
     "build": "node build.cjs"
   }
 }

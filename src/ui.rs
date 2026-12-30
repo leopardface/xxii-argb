@@ -377,7 +377,7 @@ impl App {
             power,
         );
         c.button(-SIDE + 8, 550, 148, 34, "Settings", self.page == 6);
-        c.text(-SIDE + 15, 610, 13, DIM, "v0.13.0 beta 1");
+        c.text(-SIDE + 15, 610, 13, DIM, "v0.14.0 beta 1");
     }
     fn click(&mut self, x: i32, y: i32, drag: bool) {
         let hit = |a, b, w, h| x >= a && x < a + w && y >= b && y < b + h;
@@ -1028,7 +1028,7 @@ impl App {
             14,
             if self.saved { DIM } else { 0xff7777 },
             if self.saved {
-                "v0.13.0 beta 1   ·   Auto save"
+                "v0.14.0 beta 1   ·   Auto save"
             } else {
                 "Save failed"
             },

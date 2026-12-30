@@ -515,6 +515,7 @@ pub fn run() {
     let mut last_fg=None;
     let mut fade:Option<(Instant,Pixels,V)>=None;
     let mut diagnostic_busy=false;
+    let mut designing=false;
     let mut watch_at=clock;
     let mut known_services=std::collections::HashMap::new();
     event_loop.run(move|event,_,control|{
@@ -550,6 +551,18 @@ pub fn run() {
     }
  },
  "recover"=>send(json!({"recovery":read(&file.with_file_name("studio.previous.json")).as_object().cloned().unwrap_or_default()})),
+ "design" if !offline && engine.is_none()=>{
+    let data=v["data"].clone();let id=data["id"].as_u64().unwrap_or_default();
+    if designing{send(json!({"design":{"id":id,"error":"Another request is still running. Wait for it to finish or use Offline."}}));return}
+    designing=true;
+    let proxy=addon_proxy.clone();
+    std::thread::spawn(move||{
+       let mut res=crate::designer::request(&data).unwrap_or_else(|e|json!({"error":e}));
+       res["id"]=V::from(id);
+       let _=proxy.send_event(json!({"cmd":"designDone","data":res}).to_string());
+    });
+ },
+ "designDone"=>{designing=false;if engine.is_none(){send(json!({"design":v["data"]}));}},
  "diagnostics" if !offline && !diagnostic_busy=>{
     diagnostic_busy=true;let proxy=addon_proxy.clone();
     std::thread::spawn(move||{let _=proxy.send_event(json!({"cmd":"diagnosed","data":diagnostics()}).to_string());});

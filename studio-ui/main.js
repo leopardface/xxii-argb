@@ -1,3 +1,4 @@
+import {openDesigner,receiveDesign} from "./designer-view.js";
 import {ops,events,timed,flags,prepare,calibrate,limit,keyValue} from "./creative.js";
 import {sampleMedia} from "./media.js";
 import {detectBass} from "./motion.js";
@@ -1221,7 +1222,7 @@ function ui() {
     (S.on ? "on" : "off") +
     "</span></button>" +
     nav(6) +
-    "<small>0.13.0   ·   BETA 1</small>";
+    "<small>0.14.0   ·   BETA 1</small>";
   $("header").innerHTML =
     "<h1>" +
     (page === 0 ? "Overview" : pages[page]) +
@@ -1781,6 +1782,7 @@ function panel() {
     );
   }
   if (effectPage()) {
+    if(page===9)content+=sect(btn("designer","Ask for an effect","WandSparkles","primary grow"),note("Describe a look, preview it and save editable layers."));
     if(page===2) content += sect(
       btn("audioAll", "Audio meter · All LEDs", "SlidersHorizontal", "primary"),
     );
@@ -2205,7 +2207,7 @@ function preferences(s){
             state!=="missing"&&!enabled?btn("remove:"+i,"Remove"):"",
             installed&&!enabled&&i>=5&&i<=7?btn("setupAdapter:"+i,"Configure"):"",
             i<3?btn("vendor:"+i,"Vendor SDK"):"");
-          return '<div class="sdkLine"><div><b>'+name+'</b> · '+label+(adapterSizes[i]?' · 0.13.0 β1 · '+(adapterSizes[i]/1048576).toFixed(2)+' MB':'')+'<small>'+esc(desc)+'</small>'+
+          return '<div class="sdkLine"><div><b>'+name+'</b> · '+label+(adapterSizes[i]?' · 0.14.0 β1 · '+(adapterSizes[i]/1048576).toFixed(2)+' MB':'')+'<small>'+esc(desc)+'</small>'+
             (i===2&&enabled?toggle("s.logiKeyboard","Per-key keyboard mode · 21 × 6",s.logiKeyboard):"")+
             (enabled?'<div class="sdkMessage">'+esc(!live?"Live output paused":hw.status[i+3]?.[1]||"Waiting for SDK…")+'</div>':"")+
             '</div>'+tools+'</div>';
@@ -2216,7 +2218,7 @@ function preferences(s){
       break;
     case 5:
       body=group("Software updates","Download",
-        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.13.0 beta 1"),
+        line("XXII ARGB Studio",btn("update","Check for updates","Download","primary"),"Installed version 0.14.0 beta 1"),
         choice("channel","Update channel",[["stable","Stable"],["beta","Beta"]],s.channel,"Choose Beta to receive prereleases."),
         sw("updates","Check at startup"));
   }
@@ -3301,6 +3303,20 @@ function act(action) {
     s = S.settings,
     ds = selected(),
     d = one();
+  if(a==="designer"){
+    const initial=JSON.stringify(S.devices);
+    return openDesigner({dialog,devices:S.devices,pos,selection:targets(),send,local:native&&!offline,
+      save:(created,apply)=>{
+        if(JSON.stringify(S.devices)!==initial)throw Error("The layout changed. Reopen the designer before saving.");
+        if(!validProfile(created))throw Error("Invalid draft. Adjust the effect and try again.");
+        if(S.profiles.length>=128)throw Error("Profile limit reached.");
+        if(new Blob([snapshot(),JSON.stringify(created)]).size>9900000)throw Error("Workspace too large. Try fewer layers.");
+        before();S.profiles.push(created);
+        if(apply)switchProfile(S.profiles.length-1);else persist();
+        toast(apply?"New profile applied":"Saved in Profiles. Current lighting unchanged.");
+      }
+    });
+  }
   if(a==="routeVendor")return routeVendor(i);
   if(a==="setupAdapter"){
     const hue=i===7;
@@ -4524,6 +4540,7 @@ function renderStats(){
  el.innerHTML=rows.map(([k,n,u])=>'<div class="row"><strong>'+k+'</strong>'+gap+'<span>'+(n==null?"—":Number(n).toFixed(1)+u)+'</span></div>').join("")+note(autoGaming?"Game detected · reduced preview":"Normal preview budget");
 }
 window.receive = (v) => {
+  if(v.design){receiveDesign(v.design);return}
   if(v.diagnostics){diagnostics=v.diagnostics;if(page===6||page===3)pagesUI();return}
   if(v.recovery){
     if(!valid(v.recovery))return toast("No valid previous workspace found");

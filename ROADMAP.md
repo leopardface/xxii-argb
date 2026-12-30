@@ -1,4 +1,4 @@
-# XXII ARGB Studio 0.13.0 beta 1
+# XXII ARGB Studio 0.14.0 beta 1
 
 Hardware and Windows testing remain open.
 

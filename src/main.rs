@@ -1,4 +1,6 @@
 #![windows_subsystem = "windows"]
+#[cfg(any(windows,test))]
+mod designer;
 #[cfg(windows)]
 mod protected;
 #[cfg(any(windows,test))]
